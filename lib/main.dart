@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter/material.dart';
+import 'package:constanza_player/presentation/providers/lyrics_prefetch.dart';
+import 'package:constanza_player/presentation/providers/lyrics_widget_feeder.dart';
 import 'package:flutter/services.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +16,7 @@ import 'package:constanza_player/services/widget_service.dart';
 import 'package:constanza_player/core/theme/app_theme.dart';
 import 'package:constanza_player/core/router/app_router.dart';
 import 'package:constanza_player/presentation/pages/now_playing/now_playing_page.dart'
-    show showSleepTimerSheet, openQueuePage;
+    show showSleepTimerSheet, openQueuePage, openLyricsPage;
 import 'package:constanza_player/presentation/providers/theme_provider.dart';
 import 'package:constanza_player/presentation/providers/player_provider.dart';
 import 'package:constanza_player/presentation/providers/library_provider.dart';
@@ -156,7 +158,8 @@ void main() async {
               // pelo audio_service quando ongoing:true.
               androidNotificationOngoing: true,
               androidStopForegroundOnPause: true,
-              androidNotificationIcon: 'mipmap/ic_launcher',
+              // Só alfa na barra de estado: símbolo branco sobre transparente.
+              androidNotificationIcon: 'drawable/ic_stat_constanza',
               androidShowNotificationBadge: true,
               androidResumeOnClick: true,
             ),
@@ -258,6 +261,16 @@ class _ConstanzaAppState extends ConsumerState<ConstanzaApp>
             final ctx = router.routerDelegate.navigatorKey.currentContext;
             if (ctx != null && ctx.mounted) {
               showSleepTimerSheet(ctx);
+            }
+          });
+        } else if (route == '/lyrics') {
+          // Widget Letra: abre NowPlaying e empurra a tela de letras.
+          router.go('/now-playing');
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final ctx = router.routerDelegate.navigatorKey.currentContext;
+            final song = ref.read(playerProvider).currentSong;
+            if (ctx != null && ctx.mounted && song != null) {
+              openLyricsPage(ctx, song);
             }
           });
         } else if (route == '/queue') {
@@ -447,6 +460,10 @@ class _ConstanzaAppState extends ConsumerState<ConstanzaApp>
 
   @override
   Widget build(BuildContext context) {
+    // Procura de letras em segundo plano ao tocar qualquer música.
+    ref.watch(lyricsPrefetchProvider);
+    // Widget Letra do ecrã inicial.
+    ref.watch(lyricsWidgetFeederProvider);
     final themeState = ref.watch(themeProvider);
     final accent = themeState.accentColor;
     final router = ref.watch(appRouterProvider);

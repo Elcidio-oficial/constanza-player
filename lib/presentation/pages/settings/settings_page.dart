@@ -25,7 +25,8 @@ import 'package:constanza_player/presentation/providers/audio_settings_provider.
 import 'package:constanza_player/presentation/providers/player_provider.dart';
 import 'package:constanza_player/presentation/providers/library_provider.dart';
 import 'package:constanza_player/presentation/providers/playlist_provider.dart';
-import 'package:constanza_player/presentation/providers/artwork_provider.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_style.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_style_sheet.dart';
 import 'package:constanza_player/presentation/pages/settings/background_settings_page.dart';
 import 'package:constanza_player/presentation/pages/settings/developer_page.dart';
 import 'package:constanza_player/presentation/pages/settings/equalizer_page.dart';
@@ -52,7 +53,6 @@ class SettingsPage extends ConsumerWidget {
     final themeState = ref.watch(themeProvider);
     final audioState = ref.watch(audioSettingsProvider);
     final libState = ref.watch(libraryProvider);
-    final accentColor = ref.watch(artworkPaletteProvider)?.dominant;
     final l10n = AppLocalizations.of(context);
 
     return Scaffold(
@@ -246,6 +246,18 @@ class SettingsPage extends ConsumerWidget {
               ),
               _divider(colors),
               _SettingsTile(
+                icon: Icons.brush_rounded,
+                title: l10n.lyricsStyleTitle,
+                subtitle: () {
+                  final s = ref.watch(lyricsStyleProvider);
+                  return '${lyricsMotionLabel(l10n, s.motion)} · ${lyricsEffectLabel(l10n, s.effect)}';
+                }(),
+                colors: colors,
+                theme: theme,
+                onTap: () => showLyricsStyleSheet(context),
+              ),
+              _divider(colors),
+              _SettingsTile(
                 icon: Icons.palette_outlined,
                 title: l10n.settingsCustomColors,
                 subtitle: themeState.useCustomNpColors
@@ -318,8 +330,6 @@ class SettingsPage extends ConsumerWidget {
                   onChanged: (_) => ref
                       .read(audioSettingsProvider.notifier)
                       .toggleVolumeNormalization(),
-                  activeThumbColor: accentColor ?? colors.primary,
-                  activeTrackColor: accentColor?.withValues(alpha: 0.3),
                   trackOutlineColor: WidgetStatePropertyAll(
                     colors.onSurface.withValues(alpha: 0.15),
                   ),
@@ -354,8 +364,6 @@ class SettingsPage extends ConsumerWidget {
                   value: audioState.gaplessPlayback,
                   onChanged: (_) =>
                       ref.read(audioSettingsProvider.notifier).toggleGapless(),
-                  activeThumbColor: accentColor ?? colors.primary,
-                  activeTrackColor: accentColor?.withValues(alpha: 0.3),
                   trackOutlineColor: WidgetStatePropertyAll(
                     colors.onSurface.withValues(alpha: 0.15),
                   ),

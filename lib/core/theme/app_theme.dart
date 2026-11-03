@@ -195,8 +195,16 @@ abstract final class AppTheme {
       ),
 
       // ── Switch ──────────────────────────────────────────
+      // Fonte única de verdade para TODOS os interruptores (não sobrepor cores
+      // por widget: com primary preto, "thumb = primary" dava uma pílula
+      // preta maciça, sem bolinha). Ligado: faixa primary + bolinha onPrimary
+      // (contraste garantido nos dois temas). Desligado: faixa clara com
+      // contorno e bolinha cinzenta.
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return colorScheme.onSurface.withValues(alpha: 0.3);
+          }
           if (states.contains(WidgetState.selected)) {
             return colorScheme.onPrimary;
           }
@@ -204,9 +212,21 @@ abstract final class AppTheme {
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return colorScheme.primary;
+            return colorScheme.primary.withValues(
+              alpha: states.contains(WidgetState.disabled) ? 0.3 : 1,
+            );
           }
-          return colorScheme.surfaceContainer;
+          return colorScheme.onSurface.withValues(alpha: 0.06);
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.transparent;
+          return colorScheme.outline.withValues(alpha: 0.5);
+        }),
+        thumbIcon: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Icon(Icons.check_rounded, size: 16, color: colorScheme.primary);
+          }
+          return null;
         }),
       ),
 

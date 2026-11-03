@@ -1,6 +1,8 @@
 // ignore_for_file: deprecated_member_use, unused_local_variable, curly_braces_in_flow_control_structures, unused_element_parameter
 
 import 'dart:async';
+import 'dart:convert';
+import 'package:constanza_player/services/lyrics_service.dart';
 import 'package:constanza_player/core/theme/color_scheme_x.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart' show ScrollDirection;
@@ -10,7 +12,15 @@ import 'package:constanza_player/presentation/pages/library/album_detail_page.da
 import 'package:constanza_player/presentation/pages/library/artist_detail_page.dart';
 import 'package:constanza_player/presentation/pages/library/song_edit_page.dart';
 import 'package:constanza_player/presentation/providers/lyrics_provider.dart';
+import 'package:constanza_player/presentation/providers/moments_provider.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/lyric_line_fx.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_style.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_style_sheet.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/playback_clock.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart' hide RepeatMode;
+import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_backdrop.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:constanza_player/core/constants/app_constants.dart';
@@ -742,4 +752,9 @@ class _LightWash extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Abre a tela de letras de [song] (usado pelo widget Letra / deeplink).
+void openLyricsPage(BuildContext context, Song song) {
+  Navigator.of(context).push(AppPageRoute(page: _LyricsPage(song: song)));
 }

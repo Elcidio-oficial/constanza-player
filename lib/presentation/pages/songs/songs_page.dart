@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:constanza_player/core/theme/color_scheme_x.dart';
 import 'package:flutter/services.dart';
@@ -26,6 +27,10 @@ class SongsPage extends ConsumerStatefulWidget {
 class _SongsPageState extends ConsumerState<SongsPage> {
   final Set<String> _selectedIds = {};
   bool _selectMode = false;
+
+  /// A lista está rolada: a barra flutuante, ao reaparecer, fica por cima
+  /// das músicas e precisa de fundo próprio.
+  bool _scrolled = false;
 
   void _enterSelectMode(Song song) {
     HapticFeedback.mediumImpact();
@@ -96,200 +101,268 @@ class _SongsPageState extends ConsumerState<SongsPage> {
       },
       child: Scaffold(
         backgroundColor: BackgroundHelper.scaffoldColor(colors, themeState),
-        body: CustomScrollView(
-          slivers: [
-            SliverAppBar(
-              expandedHeight: _selectMode ? 0 : 100,
-              floating: true,
-              snap: true,
-              backgroundColor: BackgroundHelper.appBarColor(colors, themeState),
-              elevation: 0,
-              leading: _selectMode
-                  ? IconButton(
-                      icon: Icon(Icons.close_rounded, color: colors.onSurface),
-                      onPressed: _exitSelectMode,
-                    )
-                  : null,
-              title: _selectMode
-                  ? Text(
-                      l10n.librarySelected(_selectedIds.length),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: colors.onSurface,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    )
-                  : null,
-              actions: _selectMode
-                  ? [
-                      TextButton(
-                        onPressed: allSelected
-                            ? _deselectAll
-                            : () => _selectAll(songs),
-                        child: Text(
-                          allSelected
-                              ? l10n.commonDeselectAll
-                              : l10n.commonSelectAll,
-                          style: TextStyle(
-                            color: accentColor ?? colors.primary,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ]
-                  : [
-                      IconButton(
-                        icon: Icon(
-                          Icons.shuffle_rounded,
-                          color: colors.fadedText(0.6),
-                          size: 22,
-                        ),
-                        onPressed: songs.isEmpty
-                            ? null
-                            : () => ref
-                                  .read(playerProvider.notifier)
-                                  .playSong(
-                                    songs.first,
-                                    queue: songs,
-                                    shuffle: true,
-                                  ),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          Icons.tune_rounded,
-                          color: colors.fadedText(0.6),
-                          size: 22,
-                        ),
-                        onPressed: () => _showViewOptionsSheet(context, ref),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                    ],
-              flexibleSpace: _selectMode
-                  ? null
-                  : FlexibleSpaceBar(
-                      expandedTitleScale: 1.0,
-                      titlePadding: const EdgeInsets.only(
-                        left: AppSpacing.md,
-                        bottom: 14,
-                      ),
-                      title: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.librarySectionLibrary,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.fadedText(0.35),
-                              letterSpacing: 1.2,
-                              fontSize: 9,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            l10n.librarySectionMusic,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              color: colors.onSurface,
-                              fontWeight: FontWeight.w200,
-                              fontSize: 24,
-                              letterSpacing: -0.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-            ),
-            if (songs.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Text(
-                    l10n.libraryNoSongs,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.fadedText(0.35),
-                    ),
-                  ),
+        body: NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n.depth == 0) {
+              final s = n.metrics.pixels > 0.5;
+              if (s != _scrolled) setState(() => _scrolled = s);
+            }
+            return false;
+          },
+          child: CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                expandedHeight: _selectMode ? 0 : 100,
+                floating: true,
+                snap: true,
+                backgroundColor: BackgroundHelper.appBarColor(
+                  colors,
+                  themeState,
                 ),
-              )
-            else ...[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                    AppSpacing.md,
-                    AppSpacing.xs,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        l10n.librarySongsAndDuration(
-                          songs.length,
-                          durationLabel,
+                elevation: 0,
+                leading: _selectMode
+                    ? IconButton(
+                        icon: Icon(
+                          Icons.close_rounded,
+                          color: colors.onSurface,
                         ),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.fadedText(0.4),
+                        onPressed: _exitSelectMode,
+                      )
+                    : null,
+                title: _selectMode
+                    ? Text(
+                        l10n.librarySelected(_selectedIds.length),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.w600,
                         ),
-                      ),
-                      if (!_selectMode)
-                        GestureDetector(
-                          onTap: () => ref
-                              .read(playerProvider.notifier)
-                              .playSong(songs.first, queue: songs),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                      )
+                    : null,
+                actions: _selectMode
+                    ? [
+                        TextButton(
+                          onPressed: allSelected
+                              ? _deselectAll
+                              : () => _selectAll(songs),
+                          child: Text(
+                            allSelected
+                                ? l10n.commonDeselectAll
+                                : l10n.commonSelectAll,
+                            style: TextStyle(
+                              color: accentColor ?? colors.primary,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ]
+                    : [
+                        IconButton(
+                          icon: Icon(
+                            Icons.shuffle_rounded,
+                            color: colors.fadedText(0.6),
+                            size: 22,
+                          ),
+                          onPressed: songs.isEmpty
+                              ? null
+                              : () => ref
+                                    .read(playerProvider.notifier)
+                                    .playSong(
+                                      songs.first,
+                                      queue: songs,
+                                      shuffle: true,
+                                    ),
+                        ),
+                        IconButton(
+                          icon: Icon(
+                            Icons.tune_rounded,
+                            color: colors.fadedText(0.6),
+                            size: 22,
+                          ),
+                          onPressed: () => _showViewOptionsSheet(context, ref),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                      ],
+                // Barra flutuante: quando reaparece por cima da lista (fundo
+                // personalizado = barra transparente) ganha vidro fosco e o
+                // título encolhe para uma linha — antes o título de duas linhas
+                // ficava por cima das capas.
+                flexibleSpace: _selectMode
+                    ? null
+                    : LayoutBuilder(
+                        builder: (context, c) {
+                          final top = MediaQuery.paddingOf(context).top;
+                          final collapsed = kToolbarHeight + top;
+                          final t =
+                              ((c.maxHeight - collapsed) /
+                                      (100 + top - collapsed))
+                                  .clamp(0.0, 1.0);
+                          final overList = _scrolled;
+                          return Stack(
+                            fit: StackFit.expand,
                             children: [
-                              Icon(
-                                Icons.play_arrow_rounded,
-                                size: 16,
-                                color: colors.primary.withValues(alpha: 0.7),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                l10n.libraryPlayAll,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.primary.withValues(alpha: 0.7),
-                                  fontWeight: FontWeight.w500,
+                              if (overList)
+                                ClipRect(
+                                  child: BackdropFilter(
+                                    filter: ui.ImageFilter.blur(
+                                      sigmaX: 18,
+                                      sigmaY: 18,
+                                    ),
+                                    child: ColoredBox(
+                                      color: colors.surface.withValues(
+                                        alpha: 0.82,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              Positioned(
+                                left: AppSpacing.md,
+                                right: 120,
+                                bottom: 10 + 4 * t,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // O sobretítulo some ao encolher.
+                                    ClipRect(
+                                      child: Align(
+                                        alignment: Alignment.bottomLeft,
+                                        heightFactor: t,
+                                        child: Opacity(
+                                          opacity: t,
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 2,
+                                            ),
+                                            child: Text(
+                                              l10n.librarySectionLibrary,
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: colors.fadedText(
+                                                      0.35,
+                                                    ),
+                                                    letterSpacing: 1.2,
+                                                    fontSize: 9,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      l10n.librarySectionMusic,
+                                      maxLines: 1,
+                                      style: theme.textTheme.titleLarge
+                                          ?.copyWith(
+                                            color: colors.onSurface,
+                                            fontWeight: FontWeight.w200,
+                                            fontSize: 20 + 4 * t,
+                                            letterSpacing: -0.5,
+                                          ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
+                          );
+                        },
+                      ),
+              ),
+              if (songs.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Text(
+                      l10n.libraryNoSongs,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.fadedText(0.35),
+                      ),
+                    ),
+                  ),
+                )
+              else ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                      AppSpacing.md,
+                      AppSpacing.xs,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          l10n.librarySongsAndDuration(
+                            songs.length,
+                            durationLabel,
+                          ),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.fadedText(0.4),
                           ),
                         ),
-                    ],
+                        if (!_selectMode)
+                          GestureDetector(
+                            onTap: () => ref
+                                .read(playerProvider.notifier)
+                                .playSong(songs.first, queue: songs),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.play_arrow_rounded,
+                                  size: 16,
+                                  color: colors.primary.withValues(alpha: 0.7),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  l10n.libraryPlayAll,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.primary.withValues(
+                                      alpha: 0.7,
+                                    ),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              SliverToBoxAdapter(
-                child: Divider(
-                  indent: AppSpacing.md,
-                  endIndent: AppSpacing.md,
-                  color: colors.outline.withValues(alpha: 0.12),
+                SliverToBoxAdapter(
+                  child: Divider(
+                    indent: AppSpacing.md,
+                    endIndent: AppSpacing.md,
+                    color: colors.outline.withValues(alpha: 0.12),
+                  ),
                 ),
-              ),
-              SliverList.builder(
-                itemCount: songs.length,
-                itemBuilder: (context, index) {
-                  final song = songs[index];
-                  final isSelected = _selectedIds.contains(song.id);
+                SliverList.builder(
+                  itemCount: songs.length,
+                  itemBuilder: (context, index) {
+                    final song = songs[index];
+                    final isSelected = _selectedIds.contains(song.id);
 
-                  if (_selectMode) {
-                    return _SelectableSongTile(
+                    if (_selectMode) {
+                      return _SelectableSongTile(
+                        song: song,
+                        isSelected: isSelected,
+                        accentColor: accentColor ?? colors.primary,
+                        onTap: () => _toggleSong(song),
+                      );
+                    }
+
+                    return _LongPressSongTile(
                       song: song,
-                      isSelected: isSelected,
-                      accentColor: accentColor ?? colors.primary,
-                      onTap: () => _toggleSong(song),
+                      songs: songs,
+                      onLongPress: () => _enterSelectMode(song),
                     );
-                  }
-
-                  return _LongPressSongTile(
-                    song: song,
-                    songs: songs,
-                    onLongPress: () => _enterSelectMode(song),
-                  );
-                },
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                  },
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 100)),
+              ],
             ],
-          ],
+          ),
         ),
         // ── Barra de ações no modo seleção ──
         bottomSheet: _selectMode && _selectedIds.isNotEmpty
@@ -820,8 +893,6 @@ class _ViewOptionsSheetState extends ConsumerState<_ViewOptionsSheet> {
                 value: themeState.showAlbumArtInList,
                 onChanged: (_) =>
                     ref.read(themeProvider.notifier).toggleAlbumArtInList(),
-                activeThumbColor: accentColor ?? colors.primary,
-                activeTrackColor: accentColor?.withValues(alpha: 0.3),
                 trackOutlineColor: WidgetStatePropertyAll(
                   colors.onSurface.withValues(alpha: 0.15),
                 ),

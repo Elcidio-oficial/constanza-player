@@ -33,8 +33,19 @@ class _LyricsLayout extends ConsumerStatefulWidget {
   ConsumerState<_LyricsLayout> createState() => _LyricsLayoutState();
 }
 
-class _LyricsLayoutState extends ConsumerState<_LyricsLayout> {
+class _LyricsLayoutState extends ConsumerState<_LyricsLayout>
+    with SingleTickerProviderStateMixin {
   final ScrollController _scroll = ScrollController();
+
+  // Mesmo relógio da tela de letras: linha muda no frame certo e o karaoke
+  // corre suave. setState só quando a LINHA muda.
+  late final PlaybackClock _clock;
+  int _curIdx = -1;
+
+  void _onClock() {
+    final idx = ref.read(lyricsProvider).currentLineIndex(_clock.value);
+    if (idx != _curIdx && mounted) setState(() => _curIdx = idx);
+  }
   final Map<int, GlobalKey> _keys = {};
   int _lastIdx = -1;
   int _scrollAttempt = 0;
@@ -49,6 +60,23 @@ class _LyricsLayoutState extends ConsumerState<_LyricsLayout> {
   @override
   void initState() {
     super.initState();
+    final player = ref.read(playerProvider);
+    _clock = PlaybackClock(this, initial: player.position)
+      ..playing = player.isPlaying
+      ..speed = ref.read(audioSettingsProvider).playbackSpeed
+      ..addListener(_onClock);
+    ref.listenManual(playerProvider.select((s) => s.position), (_, p) {
+      _clock.report(p);
+    });
+    ref.listenManual(playerProvider.select((s) => s.isPlaying), (_, v) {
+      _clock.playing = v;
+    });
+    ref.listenManual(audioSettingsProvider.select((s) => s.playbackSpeed), (
+      _,
+      v,
+    ) {
+      _clock.speed = v;
+    });
     final id = widget.song?.id;
     if (id != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -59,6 +87,7 @@ class _LyricsLayoutState extends ConsumerState<_LyricsLayout> {
 
   @override
   void dispose() {
+    _clock.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -162,7 +191,15 @@ class _LyricsLayoutState extends ConsumerState<_LyricsLayout> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final lyrics = ref.watch(lyricsProvider);
-    final position = ref.watch(playerProvider.select((s) => s.position));
+    final style = ref.watch(lyricsStyleProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final palette = ref.watch(artworkPaletteProvider);
+    final focusColor = style.resolveFocus(scheme, artwork: palette?.vibrant);
+    final waveform =
+        (style.motion == LyricsMotion.pulse ||
+            style.backdrop != LyricsBackdrop.none)
+        ? ref.watch(waveformProvider(widget.song?.uri ?? ''))
+        : null;
 
     // Reload on song change.
     ref.listen<String?>(playerProvider.select((s) => s.currentSong?.id), (
@@ -196,7 +233,8 @@ class _LyricsLayoutState extends ConsumerState<_LyricsLayout> {
 
     // Auto-scroll — centraliza a linha cantada em tempo real, inclusive ao
     // abrir/reabrir a tela com a música já em andamento.
-    final curIdx = lyrics.currentLineIndex(position);
+    final curIdx = lyrics.currentLineIndex(_clock.value);
+    _curIdx = curIdx;
     if (curIdx >= 0 && lyrics.lines.isNotEmpty) {
       _scheduleScroll(curIdx);
     }
@@ -229,13 +267,32 @@ class _LyricsLayoutState extends ConsumerState<_LyricsLayout> {
               ),
             ),
           )
-        : _CarLyricsList(
-            lines: lyrics.lines,
-            currentIndex: curIdx,
-            scroll: _scroll,
-            keyFor: _keyFor,
-            accent: widget.accent,
-            compact: isLandscape,
+        : Stack(
+            children: [
+              // Cena de fundo, mais discreta do que na tela de letras.
+              Positioned.fill(
+                child: LyricsBackdropView(
+                  kind: style.backdrop,
+                  colors: lyricsBackdropColors(palette, scheme),
+                  position: _clock,
+                  energyOf: waveform?.pulseAt,
+                  intensity: 0.55,
+                  fadeEdges: true,
+                ),
+              ),
+              _CarLyricsList(
+                lines: lyrics.lines,
+                currentIndex: curIdx,
+                scroll: _scroll,
+                keyFor: _keyFor,
+                style: style,
+                focusColor: focusColor,
+                clock: _clock,
+                progressOf: (p) => lyrics.lineProgress(curIdx, p),
+                pulseOf: waveform?.pulseAt,
+                compact: isLandscape,
+              ),
+            ],
           );
 
     if (isLandscape) {
@@ -336,7 +393,11 @@ class _CarLyricsList extends StatelessWidget {
     required this.currentIndex,
     required this.scroll,
     required this.keyFor,
-    required this.accent,
+    required this.style,
+    required this.focusColor,
+    required this.clock,
+    required this.progressOf,
+    required this.pulseOf,
     this.compact = false,
   });
 
@@ -344,7 +405,11 @@ class _CarLyricsList extends StatelessWidget {
   final int currentIndex;
   final ScrollController scroll;
   final GlobalKey Function(int idx) keyFor;
-  final Color accent;
+  final LyricsStyle style;
+  final Color focusColor;
+  final ValueListenable<Duration> clock;
+  final double Function(Duration) progressOf;
+  final double Function(Duration)? pulseOf;
   final bool compact;
 
   @override
@@ -381,38 +446,19 @@ class _CarLyricsList extends StatelessWidget {
                 Padding(
                   key: keyFor(i),
                   padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 350),
-                    curve: Curves.easeOutCubic,
-                    style: TextStyle(
-                      color: i == currentIndex
-                          ? Theme.of(context).colorScheme.onSurface
-                          : Theme.of(context).colorScheme.onSurface.withValues(
-                              alpha:
-                                  (0.55 -
-                                          (currentIndex >= 0
-                                                  ? (i - currentIndex).abs()
-                                                  : 0) *
-                                              0.08)
-                                      .clamp(0.15, 0.55),
-                            ),
-                      fontWeight: i == currentIndex
-                          ? FontWeight.w800
-                          : FontWeight.w600,
-                      fontSize: i == currentIndex
-                          ? (compact ? 22 : 32)
-                          : (compact ? 17 : 26),
-                      height: 1.3,
-                      shadows: i == currentIndex
-                          ? [
-                              Shadow(
-                                color: accent.withValues(alpha: 0.5),
-                                blurRadius: 12,
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Text(lines[i].text, textAlign: TextAlign.center),
+                  // Mesmo estilo da tela de letras, em letra de condução:
+                  // maior e centrada.
+                  child: LyricLineFx(
+                    text: lines[i].text,
+                    offset: currentIndex >= 0 ? i - currentIndex : null,
+                    style: style,
+                    baseColor: Theme.of(context).colorScheme.onSurface,
+                    focusColor: focusColor,
+                    fontSize: compact ? 19 : 27,
+                    textAlign: TextAlign.center,
+                    clock: i == currentIndex ? clock : null,
+                    progressOf: progressOf,
+                    pulseOf: pulseOf,
                   ),
                 ),
             ],

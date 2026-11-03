@@ -30,6 +30,8 @@ class BackupService {
     'constanza_excluded_songs',
     'constanza_play_history',
     'constanza_play_counts',
+    'constanza_listening_months',
+    'constanza_moments',
     'constanza_profile_name',
     'constanza_profile_photo',
   ];

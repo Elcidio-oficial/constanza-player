@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget Capa (3×3): capa a toda a área, véu inferior com texto e play.
+<!-- Widget Capa (4×3): capa a toda a área, véu inferior com texto e play.
      O texto fica sempre branco porque assenta no véu escuro, não na superfície. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"

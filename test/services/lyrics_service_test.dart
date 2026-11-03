@@ -32,6 +32,38 @@ void main() {
       expect(lines.last.isSynced, isFalse);
     });
 
+    test('várias marcas na mesma linha viram várias linhas', () {
+      final lines = LyricsService.parseLrc(
+        '[00:12.00][00:45.00]refrão\n[00:20.00]verso',
+      );
+      expect(lines.map((l) => (l.timestamp!.inSeconds, l.text)), [
+        (12, 'refrão'),
+        (20, 'verso'),
+        (45, 'refrão'),
+      ]);
+    });
+
+    test('[offset:] positivo adianta todas as linhas (sem ficar negativo)', () {
+      final lines = LyricsService.parseLrc(
+        '[offset:+500]\n[00:00.20]a\n[00:02.00]b',
+      );
+      expect(lines.map((l) => l.timestamp!.inMilliseconds), [0, 1500]);
+    });
+
+    test('remove marcas de palavra do LRC enhanced', () {
+      final lines = LyricsService.parseLrc(
+        '[00:01.00]<00:01.00>Olá <00:01.40>mundo <00:01.90>',
+      );
+      expect(lines.single.text, 'Olá mundo');
+    });
+
+    test('aceita [mm:ss:xx]', () {
+      expect(
+        LyricsService.parseLrc('[00:03:25]x').single.timestamp,
+        const Duration(milliseconds: 3250),
+      );
+    });
+
     test('aceita CRLF do Windows', () {
       final lines = LyricsService.parseLrc('[00:01.00]a\r\n[00:02.00]b\r\n');
       expect(lines.map((l) => l.text), ['a', 'b']);

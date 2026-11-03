@@ -25,6 +25,8 @@ import 'package:constanza_player/presentation/pages/library/albums_page.dart';
 import 'package:constanza_player/presentation/pages/library/composers_page.dart';
 import 'package:constanza_player/presentation/pages/library/statistics_page.dart';
 import 'package:constanza_player/presentation/pages/library/history_page.dart';
+import 'package:constanza_player/presentation/pages/library/moments_page.dart';
+import 'package:constanza_player/presentation/pages/library/recap_page.dart';
 import 'package:constanza_player/presentation/pages/library/duplicates_page.dart';
 import 'package:constanza_player/presentation/pages/settings/equalizer_page.dart';
 import 'package:constanza_player/presentation/pages/library/folders_page.dart';
@@ -211,6 +213,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           state,
           const StatisticsPage(),
         ),
+      ),
+      GoRoute(
+        path: '/recap',
+        pageBuilder: (context, state) =>
+            buildPageWithDefaultTransition(context, state, const RecapPage()),
+      ),
+      GoRoute(
+        path: '/moments',
+        pageBuilder: (context, state) =>
+            buildPageWithDefaultTransition(context, state, const MomentsPage()),
       ),
       GoRoute(
         path: '/history',

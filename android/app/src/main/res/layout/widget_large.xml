@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget Grande (3×5): capa em destaque, texto e controlos completos. -->
+<!-- Widget Grande (4×5): capa em destaque, texto e controlos completos. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -77,28 +77,28 @@
             <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
                 <ImageButton
                     android:id="@+id/widget_repeat"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_widget_repeat_off"
                     android:background="@drawable/widget_icon_btn_bg"
                     android:contentDescription="@string/widget_cd_repeat"
                     android:scaleType="centerInside"
-                    android:padding="9dp" />
+                    android:padding="13dp" />
             </FrameLayout>
 
             <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
                 <ImageButton
                     android:id="@+id/widget_prev"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_widget_prev"
                     android:tint="@color/widget_on_surface"
                     android:background="@drawable/widget_icon_btn_bg"
                     android:contentDescription="@string/widget_cd_prev"
                     android:scaleType="centerInside"
-                    android:padding="9dp" />
+                    android:padding="11dp" />
             </FrameLayout>
 
             <ImageButton
@@ -115,28 +115,28 @@
             <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
                 <ImageButton
                     android:id="@+id/widget_next"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_widget_next"
                     android:tint="@color/widget_on_surface"
                     android:background="@drawable/widget_icon_btn_bg"
                     android:contentDescription="@string/widget_cd_next"
                     android:scaleType="centerInside"
-                    android:padding="9dp" />
+                    android:padding="11dp" />
             </FrameLayout>
 
             <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
                 <ImageButton
                     android:id="@+id/widget_favorite"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_favorite_border"
                     android:background="@drawable/widget_icon_btn_bg"
                     android:contentDescription="@string/widget_cd_favorite"
                     android:scaleType="centerInside"
-                    android:padding="9dp" />
+                    android:padding="13dp" />
             </FrameLayout>
         </LinearLayout>
     </LinearLayout>

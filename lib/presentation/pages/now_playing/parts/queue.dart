@@ -8,7 +8,10 @@ class _UpNextPreview extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ps = ref.watch(playerProvider);
+    // Só a fila e a faixa atual interessam: observar o estado inteiro
+    // reconstruía isto a cada atualização de posição (10x por segundo).
+    ref.watch(playerProvider.select((p) => (p.queue, p.currentSong?.id)));
+    final ps = ref.read(playerProvider);
     if (!ps.hasNext ||
         ps.currentIndex < 0 ||
         ps.currentIndex + 1 >= ps.queue.length) {
@@ -162,7 +165,8 @@ class _QueuePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final ps = ref.watch(playerProvider);
+    ref.watch(playerProvider.select((p) => (p.queue, p.currentSong?.id)));
+    final ps = ref.read(playerProvider);
     final n = ref.read(playerProvider.notifier);
 
     return Scaffold(

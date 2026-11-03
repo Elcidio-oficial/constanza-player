@@ -109,10 +109,19 @@ class MainActivity : AudioServiceFragmentActivity() {
         // limpa após entregar de fato.
     }
 
+    /** Rotas que os widgets abrem (ver BaseWidgetProvider.onReceive). */
+    private val ALLOWED_ROUTES = setOf(
+        "/search", "/queue", "/playlists", "/settings",
+        "/now-playing", "/sleep-timer", "/lyrics",
+    )
+
     private fun captureDeepLink(intent: Intent?) {
         val route = intent?.getStringExtra(WidgetConstants.EXTRA_DEEPLINK_ROUTE) ?: return
-        pendingRoute = route
         intent.removeExtra(WidgetConstants.EXTRA_DEEPLINK_ROUTE)
+        // A activity é exportada (launcher): qualquer app podia mandar uma rota
+        // arbitrária neste extra. Só aceitamos as rotas que os widgets usam.
+        if (route !in ALLOWED_ROUTES) return
+        pendingRoute = route
     }
 
     private fun dispatchPendingRoute() {
@@ -303,6 +312,18 @@ class MainActivity : AudioServiceFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WidgetConstants.WIDGET_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "updateLyricWidget" -> {
+                        // Só a letra mudou: atualiza apenas o widget Letra.
+                        getSharedPreferences(WidgetConstants.PREFS, Context.MODE_PRIVATE).edit().apply {
+                            putString(WidgetConstants.KEY_LYRIC_PREV, call.argument("prev") ?: "")
+                            putString(WidgetConstants.KEY_LYRIC_CUR, call.argument("cur") ?: "")
+                            putString(WidgetConstants.KEY_LYRIC_NEXT, call.argument("next") ?: "")
+                            apply()
+                        }
+                        // Troca animada (ViewFlipper) em vez de redesenhar tudo.
+                        WidgetLyricsProvider.pushLine(this@MainActivity)
+                        result.success(null)
+                    }
                     "updateWidget" -> {
                         val prefs = getSharedPreferences(WidgetConstants.PREFS, Context.MODE_PRIVATE)
                         prefs.edit().apply {
@@ -320,6 +341,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                         WidgetCapsuleProvider.updateAllWidgets(this@MainActivity)
                         WidgetRecommendationProvider.updateAllWidgets(this@MainActivity)
                         WidgetRecommendedProvider.updateAllWidgets(this@MainActivity)
+                        WidgetLyricsProvider.updateAllWidgets(this@MainActivity)
                         // Mesma fonte de dados alimenta o leitor flutuante.
                         FloatingPlayerManager.refresh(this@MainActivity)
                         result.success(null)

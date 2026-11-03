@@ -25,26 +25,30 @@ class WidgetLargeProvider : BaseWidgetProvider() {
         isFavorite: Boolean,
         repeatMode: Int,
     ) {
-        val views = RemoteViews(context.packageName, layoutRes)
+        val backdrop = artwork?.let { backdropColor(it) }
+        val views = responsiveViews(context, mgr, widgetId, layoutRes, R.layout.widget_large_compact) { views, compact ->
+            // O compacto (largura mínima) não tem repetir nem favorito; tocar em ids
+            // que não existem no layout faria o widget inteiro falhar.
+            if (!compact) {
+                views.setImageViewResource(R.id.widget_favorite, favoriteDrawable(isFavorite))
+                views.setImageViewResource(R.id.widget_repeat, repeatDrawable(repeatMode))
+                views.setOnClickPendingIntent(R.id.widget_repeat,   pendingIntent(context, WidgetConstants.ACTION_TOGGLE_REPEAT, 23))
+                views.setOnClickPendingIntent(R.id.widget_favorite, pendingIntent(context, WidgetConstants.ACTION_TOGGLE_FAV, 24))
+            }
+            views.setTextViewText(R.id.widget_title, title)
+            views.setTextViewText(R.id.widget_artist, artist)
+            views.setImageViewResource(R.id.widget_play_pause, playPauseRes)
+            if (artwork != null && backdrop != null) {
+                views.setImageViewBitmap(R.id.widget_artwork, artwork)
+                // Tile atrás da capa na cor média da arte: preenche as sobras sem cortar a capa.
+                views.setInt(R.id.widget_art_tile, "setColorFilter", backdrop)
+            }
 
-        views.setTextViewText(R.id.widget_title, title)
-        views.setTextViewText(R.id.widget_artist, artist)
-        views.setImageViewResource(R.id.widget_play_pause, playPauseRes)
-        views.setImageViewResource(R.id.widget_favorite, favoriteDrawable(isFavorite))
-        views.setImageViewResource(R.id.widget_repeat, repeatDrawable(repeatMode))
-        if (artwork != null) {
-            views.setImageViewBitmap(R.id.widget_artwork, artwork)
-            // Tile atrás da capa na cor média da arte: preenche as sobras sem cortar a capa.
-            views.setInt(R.id.widget_art_tile, "setColorFilter", backdropColor(artwork))
+            views.setOnClickPendingIntent(R.id.widget_prev,       pendingIntent(context, WidgetConstants.ACTION_PREV, 20))
+            views.setOnClickPendingIntent(R.id.widget_play_pause, pendingIntent(context, WidgetConstants.ACTION_PLAY_PAUSE, 21))
+            views.setOnClickPendingIntent(R.id.widget_next,       pendingIntent(context, WidgetConstants.ACTION_NEXT, 22))
+            launchPendingIntent(context)?.let { views.setOnClickPendingIntent(R.id.widget_root, it) }
         }
-
-        views.setOnClickPendingIntent(R.id.widget_prev,       pendingIntent(context, WidgetConstants.ACTION_PREV, 20))
-        views.setOnClickPendingIntent(R.id.widget_play_pause, pendingIntent(context, WidgetConstants.ACTION_PLAY_PAUSE, 21))
-        views.setOnClickPendingIntent(R.id.widget_next,       pendingIntent(context, WidgetConstants.ACTION_NEXT, 22))
-        views.setOnClickPendingIntent(R.id.widget_repeat,     pendingIntent(context, WidgetConstants.ACTION_TOGGLE_REPEAT, 23))
-        views.setOnClickPendingIntent(R.id.widget_favorite,   pendingIntent(context, WidgetConstants.ACTION_TOGGLE_FAV, 24))
-        launchPendingIntent(context)?.let { views.setOnClickPendingIntent(R.id.widget_root, it) }
-
         mgr.updateAppWidget(widgetId, views)
     }
 

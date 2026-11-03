@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Linha nova: o bloco sobe uma linha (mesma distância, curva e duração da
+     saída, para as linhas deslizarem juntas como um só rolo) e só aparece
+     depois de o bloco antigo começar a sumir, sem fantasmas sobrepostos. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="false">
+    <translate
+        android:interpolator="@android:interpolator/fast_out_slow_in"
+        android:duration="460"
+        android:fromYDelta="24%"
+        android:toYDelta="0%" />
+    <alpha
+        android:interpolator="@android:interpolator/linear_out_slow_in"
+        android:startOffset="120"
+        android:duration="340"
+        android:fromAlpha="0"
+        android:toAlpha="1" />
+</set>

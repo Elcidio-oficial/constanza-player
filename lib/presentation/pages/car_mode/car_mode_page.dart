@@ -15,6 +15,13 @@ import 'package:constanza_player/presentation/providers/waveform_provider.dart';
 import 'package:constanza_player/presentation/widgets/artwork_image.dart';
 import 'package:constanza_player/presentation/widgets/media_seek_bar.dart';
 import 'package:constanza_player/services/lyrics_fetch_service.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:constanza_player/presentation/providers/audio_settings_provider.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/lyric_line_fx.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_backdrop.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_style.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_style_sheet.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/playback_clock.dart';
 
 // Seções da tela
 part 'parts/layouts.dart';

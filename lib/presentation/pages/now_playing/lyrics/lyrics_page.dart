@@ -9,15 +9,22 @@ class _LyricsPage extends ConsumerStatefulWidget {
   ConsumerState<_LyricsPage> createState() => _LyricsPageState();
 }
 
-class _LyricsPageState extends ConsumerState<_LyricsPage> {
+class _LyricsPageState extends ConsumerState<_LyricsPage>
+    with SingleTickerProviderStateMixin {
   final ScrollController _scroll = ScrollController();
+
+  // ── Relógio da letra ────────────────────────────────────────
+  // Posição estimada a 60 fps (ver PlaybackClock). A página só faz setState
+  // quando a LINHA muda; karaoke, pulso e pausas ouvem o relógio direto.
+  late final PlaybackClock _clock;
+  int _curIdx = -1;
   final Map<int, GlobalKey> _lineKeys = {};
   int _lastScrolledIndex = -1;
   int _scrollAttempt = 0;
   bool _scrollScheduled = false;
   bool _userIsScrolling = false;
   Timer? _userScrollTimer;
-  static const _scrollCooldown = Duration(seconds: 5);
+  static const _scrollCooldown = Duration(seconds: 3);
 
   bool _isSearching = false;
 
@@ -46,13 +53,47 @@ class _LyricsPageState extends ConsumerState<_LyricsPage> {
   @override
   void initState() {
     super.initState();
+    final player = ref.read(playerProvider);
+    _clock = PlaybackClock(this, initial: player.position)
+      ..playing = player.isPlaying
+      ..speed = ref.read(audioSettingsProvider).playbackSpeed
+      ..addListener(_onClock);
+    ref.listenManual(playerProvider.select((s) => s.position), (_, pos) {
+      _clock.report(pos);
+    });
+    ref.listenManual(playerProvider.select((s) => s.isPlaying), (_, playing) {
+      _clock.playing = playing;
+    });
+    ref.listenManual(audioSettingsProvider.select((s) => s.playbackSpeed), (
+      _,
+      v,
+    ) {
+      _clock.speed = v;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(lyricsProvider.notifier).loadForSong(widget.song.id);
     });
   }
 
+  void _onClock() {
+    final idx = ref.read(lyricsProvider).currentLineIndex(_clock.value);
+    if (idx != _curIdx && mounted) setState(() => _curIdx = idx);
+    // Retoma o foco depois de o utilizador mexer na letra: verificado a cada
+    // frame em vez de depender de uma notificação de "fim de scroll" (que
+    // nem sempre chega — p. ex. ao puxar para lá do topo).
+    if (_userIsScrolling &&
+        !_dragging &&
+        DateTime.now().difference(_lastUserScrollAt) > _scrollCooldown) {
+      _resumeAutoScroll();
+    }
+  }
+
+  bool _dragging = false;
+  DateTime _lastUserScrollAt = DateTime.fromMillisecondsSinceEpoch(0);
+
   @override
   void dispose() {
+    _clock.dispose();
     _userScrollTimer?.cancel();
     _scroll.dispose();
     super.dispose();
@@ -61,26 +102,28 @@ class _LyricsPageState extends ConsumerState<_LyricsPage> {
   // ── Scroll inteligente ──────────────────────────────────────
 
   void _onUserScrollStart() {
-    _userScrollTimer?.cancel();
+    _dragging = true;
+    _lastUserScrollAt = DateTime.now();
     if (!_userIsScrolling) setState(() => _userIsScrolling = true);
   }
 
   void _onUserScrollEnd() {
-    _userScrollTimer?.cancel();
-    _userScrollTimer = Timer(_scrollCooldown, () {
-      if (mounted) {
-        setState(() => _userIsScrolling = false);
-        _lastScrolledIndex = -1;
-      }
-    });
+    _dragging = false;
+    _lastUserScrollAt = DateTime.now();
   }
 
   void _resumeAutoScroll() {
     _userScrollTimer?.cancel();
+    _dragging = false;
     setState(() {
       _userIsScrolling = false;
       _lastScrolledIndex = -1;
+      _scrollAttempt = 0;
+      // Qualquer agendamento antigo fica sem efeito: força um novo.
+      _scrollScheduled = false;
     });
+    // Centra já, sem esperar que a linha mude.
+    if (_curIdx >= 0) _armScroll(_curIdx);
   }
 
   /// Agenda uma centralização da linha [idx] para depois do frame atual.
@@ -168,7 +211,12 @@ class _LyricsPageState extends ConsumerState<_LyricsPage> {
 
   void _seekToLine(Duration? ts) {
     if (ts == null) return;
-    ref.read(playerProvider.notifier).seek(ts);
+    // Toca a linha no momento em que ela acende (respeita o ajuste).
+    final offset = ref.read(lyricsProvider).offsetMs;
+    final target = ts - Duration(milliseconds: offset);
+    final pos = target.isNegative ? Duration.zero : target;
+    ref.read(playerProvider.notifier).seek(pos);
+    _clock.jump(pos);
     _resumeAutoScroll();
   }
 
@@ -280,8 +328,24 @@ class _LyricsPageState extends ConsumerState<_LyricsPage> {
     final colors = baseColors;
     final theme = baseTheme.copyWith(colorScheme: colors);
     final lyrics = ref.watch(lyricsProvider);
-    final position = ref.watch(playerProvider.select((s) => s.position));
-    final curIdx = lyrics.currentLineIndex(position);
+    final style = ref.watch(lyricsStyleProvider);
+    final focusColor = style.resolveFocus(
+      colors,
+      artwork: ref.watch(artworkPaletteProvider)?.vibrant,
+    );
+    // Energia real da faixa para o movimento Pulso (null = sem análise).
+    final waveform =
+        (style.motion == LyricsMotion.pulse ||
+            style.backdrop != LyricsBackdrop.none)
+        ? ref.watch(
+            waveformProvider(
+              ref.watch(playerProvider.select((s) => s.currentSong?.uri)) ?? '',
+            ),
+          )
+        : null;
+    // Recalcula já (sem esperar o próximo tick) — muda com letra/ajuste novos.
+    final curIdx = lyrics.currentLineIndex(_clock.value);
+    _curIdx = curIdx;
     final isLandscape =
         MediaQuery.of(context).orientation == Orientation.landscape;
 
@@ -346,10 +410,17 @@ class _LyricsPageState extends ConsumerState<_LyricsPage> {
         : _LyricsViewMode(
             lines: lyrics.lines,
             currentIndex: curIdx,
+            style: style,
+            focusColor: focusColor,
+            syncOffset: Duration(milliseconds: lyrics.offsetMs),
+            clock: _clock,
+            progressOf: (pos) => lyrics.lineProgress(curIdx, pos),
+            pulseOf: waveform?.pulseAt,
             scroll: _scroll,
             baseFontSize: _baseFontSize,
             colors: colors,
             onSeek: _seekToLine,
+            onLongPress: (i) => _showLineActions(context, i, focusColor),
             onUserScrollStart: _onUserScrollStart,
             onUserScrollEnd: _onUserScrollEnd,
             keyFor: _keyFor,
@@ -379,6 +450,18 @@ class _LyricsPageState extends ConsumerState<_LyricsPage> {
               color: colors.brightness == Brightness.light
                   ? colors.surface.withValues(alpha: 0.78)
                   : Colors.black.withValues(alpha: 0.5),
+            ),
+            // Cena animada da letra (Estilo das letras → Fundo).
+            Positioned.fill(
+              child: LyricsBackdropView(
+                kind: style.backdrop,
+                colors: lyricsBackdropColors(
+                  ref.watch(artworkPaletteProvider),
+                  colors,
+                ),
+                position: _clock,
+                energyOf: waveform?.pulseAt,
+              ),
             ),
             Scaffold(
               backgroundColor: Colors.transparent,
@@ -450,12 +533,7 @@ class _LyricsPageState extends ConsumerState<_LyricsPage> {
           IconButton(
             icon: Icon(Icons.timer_rounded, size: 20, color: colors.primary),
             tooltip: l10n.lyricsQuickSyncShort,
-            onPressed: () {
-              ref.read(lyricsProvider.notifier).save();
-              Navigator.of(
-                context,
-              ).push(AppPageRoute(page: _QuickSyncPage(song: widget.song)));
-            },
+            onPressed: _openStudio,
           ),
         if (!lyrics.isEmpty)
           IconButton(
@@ -470,6 +548,11 @@ class _LyricsPageState extends ConsumerState<_LyricsPage> {
     }
     if (!lyrics.isLoaded || lyrics.isEmpty) return [];
     return [
+      IconButton(
+        icon: const Icon(Icons.brush_rounded, size: 20),
+        tooltip: l10n.lyricsStyleTitle,
+        onPressed: () => showLyricsStyleSheet(context),
+      ),
       IconButton(
         icon: const Icon(Icons.text_fields_rounded, size: 20),
         onPressed: _cycleFontSize,
@@ -515,6 +598,52 @@ class _LyricsPageState extends ConsumerState<_LyricsPage> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 ListTile(
+                  leading: const Icon(Icons.brush_rounded),
+                  title: Text(l10n.lyricsStyleTitle),
+                  subtitle: Text(
+                    '${lyricsMotionLabel(l10n, ref.read(lyricsStyleProvider).motion)}'
+                    ' · ${lyricsEffectLabel(l10n, ref.read(lyricsStyleProvider).effect)}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.fadedText(0.4),
+                    ),
+                  ),
+                  onTap: () {
+                    ctx.pop();
+                    showLyricsStyleSheet(context);
+                  },
+                ),
+                ListTile(
+                  leading: Icon(Icons.touch_app_rounded, color: colors.primary),
+                  title: Text(l10n.lyricsStudioTitle),
+                  subtitle: Text(
+                    l10n.lyricsStudioDesc,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.fadedText(0.4),
+                    ),
+                  ),
+                  onTap: () {
+                    ctx.pop();
+                    _openStudio();
+                  },
+                ),
+                if (lyrics.hasSyncedLines)
+                  ListTile(
+                    leading: const Icon(Icons.av_timer_rounded),
+                    title: Text(l10n.lyricsSyncAdjust),
+                    subtitle: Text(
+                      lyrics.offsetMs == 0
+                          ? l10n.lyricsSyncAdjustDesc
+                          : _fmtOffset(lyrics.offsetMs),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.fadedText(0.4),
+                      ),
+                    ),
+                    onTap: () {
+                      ctx.pop();
+                      _showSyncAdjust(context, colors);
+                    },
+                  ),
+                ListTile(
                   leading: const Icon(Icons.travel_explore_rounded),
                   title: Text(l10n.lyricsSearchOnline),
                   subtitle: Text(
@@ -536,32 +665,6 @@ class _LyricsPageState extends ConsumerState<_LyricsPage> {
                     _copyLyrics(colors);
                   },
                 ),
-                ListTile(
-                  leading: const Icon(Icons.edit_rounded),
-                  title: Text(l10n.lyricsEdit),
-                  onTap: () {
-                    ctx.pop();
-                    ref.read(lyricsProvider.notifier).toggleEdit();
-                  },
-                ),
-                if (lyrics.lines.any((l) => !l.isSynced))
-                  ListTile(
-                    leading: Icon(Icons.timer_rounded, color: colors.primary),
-                    title: Text(l10n.lyricsQuickSyncShort),
-                    subtitle: Text(
-                      l10n.lyricsQuickSyncDescription,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.fadedText(0.4),
-                      ),
-                    ),
-                    onTap: () {
-                      ctx.pop();
-                      ref.read(lyricsProvider.notifier).save();
-                      Navigator.of(context).push(
-                        AppPageRoute(page: _QuickSyncPage(song: widget.song)),
-                      );
-                    },
-                  ),
                 ListTile(
                   leading: const Icon(Icons.download_rounded),
                   title: Text(l10n.lyricsImportLrc),
@@ -606,6 +709,300 @@ class _LyricsPageState extends ConsumerState<_LyricsPage> {
           ),
         );
       },
+    );
+  }
+
+  // ── Animação e sincronização ────────────────────────────────
+
+  void _openStudio() {
+    ref.read(lyricsProvider.notifier).save();
+    final song = ref.read(playerProvider).currentSong ?? widget.song;
+    Navigator.of(context).push(AppPageRoute(page: _SyncStudioPage(song: song)));
+  }
+
+  /// "Guardar como momento" / "Remover dos momentos" para a linha.
+  Widget _momentTile(
+    BuildContext ctx,
+    LyricLine line,
+    Color focus,
+    TextStyle? sub,
+  ) {
+    final l10n = AppLocalizations.of(ctx);
+    final song = ref.read(playerProvider).currentSong ?? widget.song;
+    final notifier = ref.read(momentsProvider.notifier);
+    final saved = notifier.find(song.id, line.text);
+    return ListTile(
+      leading: Icon(
+        saved != null ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
+        color: focus,
+      ),
+      title: Text(saved != null ? l10n.momentsRemove : l10n.momentsSave),
+      subtitle: saved != null ? null : Text(l10n.momentsSaveDesc, style: sub),
+      onTap: () {
+        ctx.pop();
+        HapticFeedback.mediumImpact();
+        final messenger = ScaffoldMessenger.of(context);
+        if (saved != null) {
+          notifier.remove(saved.id);
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(l10n.momentsRemoved),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+          return;
+        }
+        // Guarda o ponto em que a linha acende na música (respeita o ajuste).
+        Duration? at;
+        if (line.timestamp != null) {
+          final t =
+              line.timestamp! -
+              Duration(milliseconds: ref.read(lyricsProvider).offsetMs);
+          at = t.isNegative ? Duration.zero : t;
+        }
+        notifier.add(song, line.text, at);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(l10n.momentsSaved),
+            duration: const Duration(seconds: 3),
+            action: SnackBarAction(
+              label: l10n.momentsOpen,
+              onPressed: () => context.push('/moments'),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Toque longo numa linha: tocar daqui, marcar agora, copiar, partilhar.
+  void _showLineActions(BuildContext context, int index, Color focus) {
+    final lines = ref.read(lyricsProvider).lines;
+    if (index < 0 || index >= lines.length) return;
+    final line = lines[index];
+    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surfaceContainer,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppSpacing.radiusXl),
+        ),
+      ),
+      builder: (ctx) {
+        final l10n = AppLocalizations.of(ctx);
+        final sub = theme.textTheme.bodySmall?.copyWith(
+          color: colors.fadedText(0.4),
+        );
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 4,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: focus,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Text(
+                        line.text,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (line.isSynced)
+                      Text(
+                        line.formattedTimestamp,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: focus,
+                          fontFeatures: const [ui.FontFeature.tabularFigures()],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (!line.isEmpty) _momentTile(ctx, line, focus, sub),
+              if (line.isSynced)
+                ListTile(
+                  leading: const Icon(Icons.play_arrow_rounded),
+                  title: Text(l10n.lyricsLinePlayFrom),
+                  onTap: () {
+                    ctx.pop();
+                    _seekToLine(line.timestamp);
+                    if (!ref.read(playerProvider).isPlaying) {
+                      ref.read(playerProvider.notifier).togglePlayPause();
+                    }
+                  },
+                ),
+              ListTile(
+                leading: Icon(Icons.touch_app_rounded, color: focus),
+                title: Text(l10n.lyricsLineSyncNow),
+                subtitle: Text(l10n.lyricsLineSyncNowDesc, style: sub),
+                onTap: () {
+                  ctx.pop();
+                  HapticFeedback.mediumImpact();
+                  // Tempo da música → tempo da letra (o ajuste adianta).
+                  final at =
+                      _clock.value +
+                      Duration(milliseconds: ref.read(lyricsProvider).offsetMs);
+                  ref
+                      .read(lyricsProvider.notifier)
+                      .updateLine(index, timestamp: at);
+                  ref.read(lyricsProvider.notifier).save();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.copy_rounded),
+                title: Text(l10n.lyricsLineCopy),
+                onTap: () {
+                  ctx.pop();
+                  Clipboard.setData(ClipboardData(text: line.text));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(l10n.lyricsLineCopied),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.image_outlined),
+                title: Text(l10n.lyricsLineShare),
+                onTap: () {
+                  ctx.pop();
+                  ShareService.shareLyrics(
+                    context: context,
+                    song: ref.read(playerProvider).currentSong ?? widget.song,
+                    lines: ref.read(lyricsProvider).lines,
+                    highlightIndex: index,
+                    palette: ref.read(artworkPaletteProvider),
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// "+0,3 s" / "−1,0 s" — positivo = letra mais cedo.
+  String _fmtOffset(int ms) {
+    final s = (ms.abs() / 1000).toStringAsFixed(1);
+    final local = Localizations.localeOf(context).languageCode == 'pt'
+        ? s.replaceAll('.', ',')
+        : s;
+    return '${ms > 0
+        ? '+'
+        : ms < 0
+        ? '−'
+        : ''}$local s';
+  }
+
+  void _showSyncAdjust(BuildContext context, ColorScheme colors) {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surfaceContainer,
+      // Sem véu escuro: o utilizador vê a letra a mudar enquanto ajusta.
+      barrierColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppSpacing.radiusXl),
+        ),
+      ),
+      builder: (ctx) => Consumer(
+        builder: (ctx, ref, _) {
+          final l10n = AppLocalizations.of(ctx);
+          final offset = ref.watch(lyricsProvider.select((s) => s.offsetMs));
+          final notifier = ref.read(lyricsProvider.notifier);
+          Widget step(int delta) => Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  notifier.setOffset(offset + delta);
+                },
+                child: Text(_fmtOffset(delta).replaceAll(' s', '')),
+              ),
+            ),
+          );
+          final hint = theme.textTheme.labelSmall?.copyWith(
+            color: colors.fadedText(0.5),
+          );
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l10n.lyricsSyncAdjust,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    _fmtOffset(offset),
+                    style: theme.textTheme.displaySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [ui.FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(children: [step(-500), step(-100), step(100), step(500)]),
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('← ${l10n.lyricsSyncLater}', style: hint),
+                      Text('${l10n.lyricsSyncEarlier} →', style: hint),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    l10n.lyricsSyncHint,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.fadedText(0.5),
+                    ),
+                  ),
+                  if (offset != 0) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    TextButton(
+                      onPressed: () => notifier.setOffset(0),
+                      child: Text(l10n.lyricsSyncReset),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 

@@ -34,7 +34,7 @@ class ConstanzaAudioHandler extends BaseAudioHandler
   );
 
   int _eqSessionId = 0;
-  _EqConfig? _lastEqConfig;
+  EqSettings? _lastEqConfig;
 
   int _crossfadeSeconds = 0;
   bool _isCrossfading = false;
@@ -379,41 +379,29 @@ class ConstanzaAudioHandler extends BaseAudioHandler
       if (_eqSessionId != 0) await AudioEffectsService.release();
       await AudioEffectsService.init(sessionId);
       _eqSessionId = sessionId;
-      if (_lastEqConfig != null) await _applyEqNow(_lastEqConfig!);
+      if (_lastEqConfig != null) await AudioEffectsService.apply(_lastEqConfig!);
     } catch (e) {
       debugPrint('[AudioHandler] EQ reinit error: $e');
     }
   }
 
-  Future<void> applyEqSettings({
-    required bool enabled,
-    required List<double> bands,
-    required double bassBoost,
-    required double virtualizer,
-  }) async {
-    _lastEqConfig = _EqConfig(
-      enabled: enabled,
-      bands: bands,
-      bassBoost: bassBoost,
-      virtualizer: virtualizer,
-    );
-    if (_eqSessionId != 0) await _applyEqNow(_lastEqConfig!);
-  }
-
-  Future<void> _applyEqNow(_EqConfig c) async {
-    await AudioEffectsService.setEnabled(c.enabled);
-    if (c.enabled) {
-      await AudioEffectsService.setAllBands(
-        c.bands.map((db) => (db * 100).round()).toList(),
-      );
-      await AudioEffectsService.setBassBoost(
-        (c.bassBoost * 100).round().clamp(0, 1000),
-      );
-      await AudioEffectsService.setVirtualizer(
-        (c.virtualizer * 100).round().clamp(0, 1000),
-      );
+  /// Guarda e aplica os efeitos. A margem de ganho e o limitador que evitam
+  /// a saturação são tratados no lado nativo.
+  ///
+  /// Arrastar um slider gera dezenas de mudanças por segundo; aplica-se no
+  /// máximo uma vez a cada 50 ms, sempre com o valor mais recente.
+  Future<void> applyEqSettings(EqSettings settings) async {
+    _lastEqConfig = settings;
+    if (_eqSessionId == 0 || _eqApplyScheduled) return;
+    _eqApplyScheduled = true;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    _eqApplyScheduled = false;
+    if (_eqSessionId != 0 && _lastEqConfig != null) {
+      await AudioEffectsService.apply(_lastEqConfig!);
     }
   }
+
+  bool _eqApplyScheduled = false;
 
   // ──────────────────────────────────────────────────────────
   // CROSSFADE
@@ -506,19 +494,4 @@ class ConstanzaAudioHandler extends BaseAudioHandler
       }
     }
   }
-}
-
-// ── Config interna ────────────────────────────────────────
-
-class _EqConfig {
-  const _EqConfig({
-    required this.enabled,
-    required this.bands,
-    required this.bassBoost,
-    required this.virtualizer,
-  });
-  final bool enabled;
-  final List<double> bands;
-  final double bassBoost;
-  final double virtualizer;
 }

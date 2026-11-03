@@ -1,7 +1,7 @@
 name: constanza_player
 description: "Constanza Músicas — Sua música. Seu silêncio. Seu momento."
 publish_to: 'none'
-version: 1.7.0+33
+version: 1.8.0+34
 
 environment:
   sdk: ^3.10.7
@@ -80,6 +80,12 @@ dependencies:
   # referencia a família CupertinoIcons sem bundle-la).
   cupertino_icons: ^1.0.8
 
+# just_audio 0.10.6 com uma alteração: o ExoPlayer passa o áudio pelo nosso
+# renderizador espacial (3D/8D binaural) — ver packages/just_audio/README_FORK.md.
+dependency_overrides:
+  just_audio:
+    path: packages/just_audio
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -89,10 +95,22 @@ dev_dependencies:
 
 flutter_launcher_icons:
   android: true
-  ios: false
+  ios: true
+  remove_alpha_ios: true
   image_path: "assets/icon/icon.png"
-  adaptive_icon_background: "#1A1A2E"
-  adaptive_icon_foreground: "assets/icon/icon.png"
+  # Fundo = mesma cor do icon.png; senão aparece uma moldura à volta da frente.
+  adaptive_icon_background: "#0A0A0A"
+  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+  # Android 13+: ícones temáticos (o sistema usa só o alfa).
+  adaptive_icon_monochrome: "assets/icon/icon_foreground.png"
+  web:
+    generate: true
+    image_path: "assets/icon/icon.png"
+    background_color: "#0A0A0A"
+    theme_color: "#0A0A0A"
+  macos:
+    generate: true
+    image_path: "assets/icon/icon.png"
   windows:
     generate: true
     image_path: "assets/icon/icon.png"
@@ -110,7 +128,7 @@ msix_config:
   identity_name: com.constanza.constanzaPlayer
   # MSIX exige versão de 4 partes (x.y.z.w). Mantemos sincronizado com a
   # versão do app (`version:`) + revisão 0; test/app_version_test.dart confere.
-  msix_version: 1.7.0.0
+  msix_version: 1.8.0.0
   logo_path: assets/icon/icon.png
   # internetClient: busca de letras (lrclib) e capas.
   # broadFileSystemAccess: sem isto o AppContainer do MSIX bloqueia a
@@ -137,3 +155,5 @@ flutter:
   assets:
     - assets/developer/
     - assets/icon/icon.png
+    - assets/icon/logo_black.png
+    - assets/icon/logo_white.png

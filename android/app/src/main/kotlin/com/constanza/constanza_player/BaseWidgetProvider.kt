@@ -14,7 +14,10 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
+import android.os.Bundle
+import android.util.SizeF
 import android.view.KeyEvent
+import android.widget.RemoteViews
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.MethodChannel
 
@@ -65,6 +68,7 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
             WidgetConstants.ACTION_OPEN_SETTINGS     -> openApp(context, "/settings")
             WidgetConstants.ACTION_OPEN_NOW_PLAYING  -> openApp(context, "/now-playing")
             WidgetConstants.ACTION_OPEN_SLEEP_TIMER  -> openApp(context, "/sleep-timer")
+            WidgetConstants.ACTION_OPEN_LYRICS       -> openApp(context, "/lyrics")
         }
     }
 
@@ -98,6 +102,38 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         isFavorite: Boolean,
         repeatMode: Int,
     )
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle,
+    ) {
+        // Antes do Android 12 o layout compacto é escolhido aqui, pela largura atual.
+        updateWidget(context, appWidgetManager, appWidgetId)
+    }
+
+    /** Layout normal ou compacto conforme a largura. No Android 12+ o launcher escolhe
+     *  sozinho entre os dois a cada redimensionamento; antes disso decide-se pela
+     *  largura mínima reportada nas opções do widget. */
+    protected fun responsiveViews(
+        context: Context,
+        mgr: AppWidgetManager,
+        widgetId: Int,
+        regularLayout: Int,
+        compactLayout: Int,
+        fill: (views: RemoteViews, compact: Boolean) -> Unit,
+    ): RemoteViews {
+        fun build(compact: Boolean) =
+            RemoteViews(context.packageName, if (compact) compactLayout else regularLayout)
+                .also { fill(it, compact) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return RemoteViews(mapOf(
+                SizeF(100f, 100f) to build(true),
+                SizeF(COMPACT_MAX_WIDTH_DP.toFloat(), 100f) to build(false),
+            ))
+        }
+        val minWidth = mgr.getAppWidgetOptions(widgetId)
+            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, COMPACT_MAX_WIDTH_DP)
+        return build(minWidth < COMPACT_MAX_WIDTH_DP)
+    }
 
     protected fun pendingIntent(context: Context, action: String, requestCode: Int): PendingIntent {
         val intent = Intent(context, providerClass).apply { this.action = action }
@@ -206,6 +242,9 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        /** Abaixo desta largura (dp) os widgets 3 colunas passam ao layout compacto. */
+        private const val COMPACT_MAX_WIDTH_DP = 240
+
         private val ALL_PROVIDERS: List<Class<*>> = listOf(
             MusicWidgetProvider::class.java,
             WidgetLargeProvider::class.java,

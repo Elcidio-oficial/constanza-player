@@ -60,29 +60,67 @@ class LyricsService {
     await _prefs?.remove('$_prefix$songId');
   }
 
+  // ── Ajuste de sincronização (por música) ────────────────────
+  // Positivo = a letra aparece mais cedo; negativo = mais tarde.
+
+  static const _offsetPrefix = 'lyrics_offset_v1_';
+
+  static int loadOffsetMs(String songId) =>
+      _prefs?.getInt('$_offsetPrefix$songId') ?? 0;
+
+  static Future<void> saveOffsetMs(String songId, int ms) async {
+    if (ms == 0) {
+      await _prefs?.remove('$_offsetPrefix$songId');
+    } else {
+      await _prefs?.setInt('$_offsetPrefix$songId', ms);
+    }
+  }
+
   // ── LRC Import/Export ───────────────────────────────────────
 
+  static final _tagRegex = RegExp(r'\[(\d+):(\d+)(?:[.:](\d+))?\]');
+  static final _wordTagRegex = RegExp(r'<\d+:\d+(?:[.:]\d+)?>');
+  static final _offsetRegex = RegExp(r'^\[offset:\s*([+-]?\d+)\s*\]$', caseSensitive: false);
+  static final _metaRegex = RegExp(r'^\[[a-zA-Z#]+:.*\]$');
+
   /// Parseia texto no formato LRC e retorna lista de [LyricLine].
-  /// Suporta `[m:ss.xx]`, `[m:ss.x]`, `[mm:ss]`.
+  ///
+  /// Suporta `[m:ss.xx]`, `[m:ss.x]`, `[mm:ss]`, `[mm:ss:xx]`; várias marcas
+  /// na mesma linha (`[00:12.00][00:45.00]refrão` → duas linhas); a tag
+  /// `[offset:±ms]` (positivo = letra mais cedo, como no padrão LRC); e remove
+  /// as marcas de palavra do LRC "enhanced" (`<00:12.34>`) do texto.
   static List<LyricLine> parseLrc(String lrc) {
     final lines = <LyricLine>[];
-    final lineRegex = RegExp(r'^\[(\d+):(\d+)(?:\.(\d+))?\](.*)$');
-    final metaRegex = RegExp(r'^\[(ar|ti|al|by|offset|length):.*\]$');
+    var offsetMs = 0;
 
     for (final rawLine in lrc.split('\n')) {
       final trimmed = rawLine.trim();
       if (trimmed.isEmpty) continue;
-      if (metaRegex.hasMatch(trimmed)) continue; // ignora tags LRC de metadados
 
-      final match = lineRegex.firstMatch(trimmed);
-      if (match != null) {
-        final mins = int.parse(match.group(1)!);
-        final secs = int.parse(match.group(2)!);
-        final cs = match.group(3);
-        final msExtra = cs != null ? _centisToMs(cs) : 0;
-        final ms = (mins * 60 + secs) * 1000 + msExtra;
-        final text = match.group(4)!.trim();
-        if (text.isNotEmpty) {
+      final off = _offsetRegex.firstMatch(trimmed);
+      if (off != null) {
+        offsetMs = int.tryParse(off.group(1)!) ?? 0;
+        continue;
+      }
+
+      // Marcas de tempo consecutivas no início da linha.
+      final stamps = <int>[];
+      var rest = trimmed;
+      while (true) {
+        final m = _tagRegex.matchAsPrefix(rest);
+        if (m == null) break;
+        final cs = m.group(3);
+        stamps.add(
+          (int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!)) * 1000 +
+              (cs != null ? _centisToMs(cs) : 0),
+        );
+        rest = rest.substring(m.end).trimLeft();
+      }
+
+      if (stamps.isNotEmpty) {
+        final text = rest.replaceAll(_wordTagRegex, '').replaceAll(RegExp(r'\s{2,}'), ' ').trim();
+        if (text.isEmpty) continue;
+        for (final ms in stamps) {
           lines.add(
             LyricLine(
               timestamp: Duration(milliseconds: ms),
@@ -90,21 +128,44 @@ class LyricsService {
             ),
           );
         }
+      } else if (_metaRegex.hasMatch(trimmed)) {
+        continue; // ignora tags LRC de metadados ([ar:], [ti:], [length:]…)
       } else if (!trimmed.startsWith('[')) {
         // Linha sem timestamp — adicionada como não sincronizada
         lines.add(LyricLine(text: trimmed));
       }
     }
 
-    // Ordena as linhas sincronizadas por timestamp
-    lines.sort((a, b) {
-      if (a.timestamp == null && b.timestamp == null) return 0;
-      if (a.timestamp == null) return 1;
-      if (b.timestamp == null) return -1;
-      return a.timestamp!.compareTo(b.timestamp!);
+    // [offset:] positivo adianta a letra: subtrai de todas as marcas.
+    if (offsetMs != 0) {
+      for (var i = 0; i < lines.length; i++) {
+        final ts = lines[i].timestamp;
+        if (ts == null) continue;
+        final ms = ts.inMilliseconds - offsetMs;
+        lines[i] = lines[i].copyWith(
+          timestamp: Duration(milliseconds: ms < 0 ? 0 : ms),
+        );
+      }
+    }
+
+    // Ordena as sincronizadas por timestamp; o List.sort do Dart não é
+    // estável, por isso o índice original desempata (e mantém as não
+    // sincronizadas na ordem do ficheiro, no fim).
+    final indexed = [for (var i = 0; i < lines.length; i++) (i, lines[i])];
+    indexed.sort((a, b) {
+      final ta = a.$2.timestamp, tb = b.$2.timestamp;
+      if (ta != null && tb != null) {
+        final c = ta.compareTo(tb);
+        if (c != 0) return c;
+      } else if (ta != null) {
+        return -1;
+      } else if (tb != null) {
+        return 1;
+      }
+      return a.$1.compareTo(b.$1);
     });
 
-    return lines;
+    return [for (final e in indexed) e.$2];
   }
 
   /// Exporta a lista de linhas no formato LRC padrão.

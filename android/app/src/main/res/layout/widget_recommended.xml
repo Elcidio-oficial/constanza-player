@@ -84,15 +84,15 @@
                 <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
                     <ImageButton
                         android:id="@+id/widget_prev"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_widget_prev"
                         android:tint="@color/widget_on_surface"
                         android:background="@drawable/widget_icon_btn_bg"
                         android:contentDescription="@string/widget_cd_prev"
                         android:scaleType="centerInside"
-                        android:padding="9dp" />
+                        android:padding="13dp" />
                 </FrameLayout>
 
                 <ImageButton
@@ -109,15 +109,15 @@
                 <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
                     <ImageButton
                         android:id="@+id/widget_next"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_widget_next"
                         android:tint="@color/widget_on_surface"
                         android:background="@drawable/widget_icon_btn_bg"
                         android:contentDescription="@string/widget_cd_next"
                         android:scaleType="centerInside"
-                        android:padding="9dp" />
+                        android:padding="13dp" />
                 </FrameLayout>
             </LinearLayout>
         </LinearLayout>

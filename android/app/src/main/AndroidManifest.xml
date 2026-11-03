@@ -179,8 +179,16 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_medium_search_info" />
         </receiver>
 
-        <receiver android:name=".WidgetCapsuleProvider" android:exported="false">
+        <receiver android:name=".WidgetLyricsProvider" android:exported="false">
             <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.constanza.constanza_player.WIDGET_PLAY_PAUSE" />
+                <action android:name="com.constanza.constanza_player.WIDGET_OPEN_LYRICS" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_lyrics_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetCapsuleProvider" android:exported="false">            <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.constanza.constanza_player.WIDGET_PLAY_PAUSE" />
                 <action android:name="com.constanza.constanza_player.WIDGET_NEXT" />

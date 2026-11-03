@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:constanza_player/presentation/widgets/brand_logo.dart';
 import 'package:constanza_player/core/theme/color_scheme_x.dart';
 import 'package:constanza_player/core/constants/app_constants.dart';
 import 'package:constanza_player/core/theme/app_spacing.dart';
@@ -180,27 +181,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                     opacity: _logoOpacity.value,
                     child: Transform.scale(
                       scale: _logoScale.value,
-                      child: Container(
-                        width: 80,
-                        height: 80,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: colors.onSurface,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            'C',
-                            style: theme.textTheme.displayLarge?.copyWith(
-                              color: colors.onSurface,
-                              fontSize: 36,
-                              fontWeight: FontWeight.w200,
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: const BrandLogo(size: 80),
                     ),
                   ),
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Recursos referenciados só por NOME (string) a partir do Dart/plugins —
+     o shrinkResources não os vê e apaga-os no release. ic_stat_constanza é o
+     ícone da notificação do audio_service (main.dart: androidNotificationIcon);
+     sem ele o Android rejeita a notificação e o app fecha ao tocar música. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_constanza" />

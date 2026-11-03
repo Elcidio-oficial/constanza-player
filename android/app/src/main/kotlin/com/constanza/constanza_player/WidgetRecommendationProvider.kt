@@ -25,16 +25,16 @@ class WidgetRecommendationProvider : BaseWidgetProvider() {
         isFavorite: Boolean,
         repeatMode: Int,
     ) {
-        val views = RemoteViews(context.packageName, layoutRes)
+        // Os dois layouts têm os mesmos ids; o compacto só reorganiza (play no canto).
+        val views = responsiveViews(context, mgr, widgetId, layoutRes, R.layout.widget_recommendation_compact) { views, _ ->
+            views.setTextViewText(R.id.widget_title, title)
+            views.setTextViewText(R.id.widget_artist, artist)
+            views.setImageViewResource(R.id.widget_play_pause, playPauseRes)
+            if (artwork != null) views.setImageViewBitmap(R.id.widget_artwork, artwork)
 
-        views.setTextViewText(R.id.widget_title, title)
-        views.setTextViewText(R.id.widget_artist, artist)
-        views.setImageViewResource(R.id.widget_play_pause, playPauseRes)
-        if (artwork != null) views.setImageViewBitmap(R.id.widget_artwork, artwork)
-
-        views.setOnClickPendingIntent(R.id.widget_play_pause, pendingIntent(context, WidgetConstants.ACTION_PLAY_PAUSE, 50))
-        launchPendingIntent(context)?.let { views.setOnClickPendingIntent(R.id.widget_root, it) }
-
+            views.setOnClickPendingIntent(R.id.widget_play_pause, pendingIntent(context, WidgetConstants.ACTION_PLAY_PAUSE, 50))
+            launchPendingIntent(context)?.let { views.setOnClickPendingIntent(R.id.widget_root, it) }
+        }
         mgr.updateAppWidget(widgetId, views)
     }
 

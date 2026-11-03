@@ -13,6 +13,7 @@ class LyricsState {
     this.isEditing = false,
     this.isLoaded = false,
     this.onlineMiss = false,
+    this.offsetMs = 0,
   });
 
   final String? songId;
@@ -24,18 +25,41 @@ class LyricsState {
   /// música (busca feita e esgotada). Persistido entre sessões.
   final bool onlineMiss;
 
+  /// Ajuste de sincronização desta música. Positivo = letra mais cedo.
+  final int offsetMs;
+
   bool get isEmpty => lines.isEmpty;
   bool get hasSyncedLines => lines.any((l) => l.isSynced);
 
-  /// Retorna o índice da linha mais recente ≤ [position], ou -1 se nenhuma.
+  /// Retorna o índice da linha mais recente ≤ [position] (com o ajuste de
+  /// sincronização aplicado), ou -1 se nenhuma.
+  ///
+  /// Varredura linear de propósito: o editor permite reordenar linhas à mão,
+  /// então a lista nem sempre está ordenada (e são poucas dezenas de linhas).
   int currentLineIndex(Duration position) {
-    if (!hasSyncedLines) return -1;
-    int idx = -1;
-    for (int i = 0; i < lines.length; i++) {
+    final t = position.inMilliseconds + offsetMs;
+    var idx = -1;
+    for (var i = 0; i < lines.length; i++) {
       final ts = lines[i].timestamp;
-      if (ts != null && ts <= position) idx = i;
+      if (ts != null && ts.inMilliseconds <= t) idx = i;
     }
     return idx;
+  }
+
+  /// Progresso (0–1) da linha [index] em [position]: do seu início até ao
+  /// início da linha seguinte (no máx. 8 s — evita "encher" devagar demais
+  /// em solos instrumentais longos).
+  double lineProgress(int index, Duration position) {
+    if (index < 0 || index >= lines.length) return 0;
+    final start = lines[index].timestamp;
+    if (start == null) return 0;
+    final t = position.inMilliseconds + offsetMs - start.inMilliseconds;
+    int span = 4000;
+    if (index + 1 < lines.length && lines[index + 1].timestamp != null) {
+      span = lines[index + 1].timestamp!.inMilliseconds - start.inMilliseconds;
+    }
+    span = span.clamp(300, 8000);
+    return (t / span).clamp(0.0, 1.0);
   }
 
   LyricsState copyWith({
@@ -44,6 +68,7 @@ class LyricsState {
     bool? isEditing,
     bool? isLoaded,
     bool? onlineMiss,
+    int? offsetMs,
   }) {
     return LyricsState(
       songId: songId ?? this.songId,
@@ -51,6 +76,7 @@ class LyricsState {
       isEditing: isEditing ?? this.isEditing,
       isLoaded: isLoaded ?? this.isLoaded,
       onlineMiss: onlineMiss ?? this.onlineMiss,
+      offsetMs: offsetMs ?? this.offsetMs,
     );
   }
 }
@@ -73,7 +99,17 @@ class LyricsNotifier extends StateNotifier<LyricsState> {
       lines: lines,
       isLoaded: true,
       onlineMiss: lines.isEmpty && LyricsService.isMarkedMissing(songId),
+      offsetMs: LyricsService.loadOffsetMs(songId),
     );
+  }
+
+  /// Define o ajuste de sincronização da música atual (persistido).
+  Future<void> setOffset(int ms) async {
+    final id = state.songId;
+    if (id == null) return;
+    final clamped = ms.clamp(-10000, 10000);
+    state = state.copyWith(offsetMs: clamped);
+    await LyricsService.saveOffsetMs(id, clamped);
   }
 
   void unload() {
@@ -135,6 +171,12 @@ class LyricsNotifier extends StateNotifier<LyricsState> {
       clearTimestamp: clearTimestamp,
       text: text,
     );
+    // Só texto: mantém a ordem (reordenar a cada tecla mexia nas caixas
+    // do editor por baixo do cursor).
+    if (timestamp == null && !clearTimestamp) {
+      state = state.copyWith(lines: updated);
+      return;
+    }
     _sortAndUpdate(updated);
   }
 
@@ -150,6 +192,21 @@ class LyricsNotifier extends StateNotifier<LyricsState> {
     final line = updated.removeAt(oldIndex);
     updated.insert(newIndex, line);
     state = state.copyWith(lines: updated);
+  }
+
+  /// Grava os tempos do Estúdio (um por linha, na ordem atual) sem reordenar
+  /// o texto — ver [normalizeTimestamps].
+  Future<void> applyTimestamps(List<Duration?> stamps) async {
+    if (stamps.length != state.lines.length) return;
+    final ts = normalizeTimestamps(stamps);
+    final updated = [
+      for (var i = 0; i < ts.length; i++)
+        state.lines[i].copyWith(timestamp: ts[i], clearTimestamp: ts[i] == null),
+    ];
+    state = state.copyWith(lines: updated);
+    if (state.songId != null) {
+      await LyricsService.save(state.songId!, updated);
+    }
   }
 
   // ── Persistência ─────────────────────────────────────────
@@ -201,6 +258,44 @@ class LyricsNotifier extends StateNotifier<LyricsState> {
     final unsynced = lines.where((l) => !l.isSynced).toList();
     state = state.copyWith(lines: [...synced, ...unsynced]);
   }
+}
+
+/// Torna uma lista de tempos (um por linha, ordem do texto) segura para
+/// gravar sem reordenar o texto:
+/// - tempos que não sobem (≤ ao anterior) são descartados;
+/// - linhas sem tempo ENTRE duas marcadas recebem tempo interpolado (senão a
+///   ordenação as mandava para o fim da letra);
+/// - linhas sem tempo antes da primeira marca são distribuídas desde 0;
+/// - as do fim, sem marca depois, ficam sem tempo (já estão no fim).
+List<Duration?> normalizeTimestamps(List<Duration?> input) {
+  final out = List<Duration?>.of(input);
+  var last = -1;
+  for (var i = 0; i < out.length; i++) {
+    final t = out[i]?.inMilliseconds;
+    if (t == null) continue;
+    if (t <= last) {
+      out[i] = null;
+    } else {
+      last = t;
+    }
+  }
+  var prevIdx = -1;
+  var prevMs = 0;
+  for (var i = 0; i < out.length; i++) {
+    final t = out[i];
+    if (t == null) continue;
+    final gap = i - prevIdx;
+    if (gap > 1) {
+      final from = prevIdx < 0 ? 0 : prevMs;
+      final step = (t.inMilliseconds - from) / gap;
+      for (var k = 1; k < gap; k++) {
+        out[prevIdx + k] = Duration(milliseconds: (from + step * k).round());
+      }
+    }
+    prevIdx = i;
+    prevMs = t.inMilliseconds;
+  }
+  return out;
 }
 
 // ============================================================

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
@@ -192,6 +193,64 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
   /// Músicas do último scan completo (antes de filtrar por pastas ou exclusões).
   List<Song> _allScannedSongs = [];
 
+  // ── Edições feitas no app ─────────────────────────────────
+  // O índice do Android (MediaStore) demora a apanhar as etiquetas novas — e
+  // às vezes nem apanha (ficheiro sem permissão de escrita). As edições ficam
+  // guardadas aqui e têm prioridade sobre o scan até ele as confirmar.
+  static const _kEdits = 'constanza_song_edits_v1';
+  Map<String, Map<String, dynamic>> _edits = {};
+
+  void _loadEdits() {
+    try {
+      final raw = SettingsStorageService.safePrefs.getString(_kEdits);
+      if (raw == null) return;
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      _edits = m.map(
+        (k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map)),
+      );
+    } catch (_) {}
+  }
+
+  void _saveEdits() {
+    try {
+      SettingsStorageService.safePrefs.setString(_kEdits, jsonEncode(_edits));
+    } catch (_) {}
+  }
+
+  Map<String, dynamic> _editOf(Song s) => {
+    'title': s.title,
+    'artist': s.artist,
+    'album': s.album,
+    'genre': s.genre,
+    'composer': s.composer,
+    'track': s.trackNumber,
+  };
+
+  /// Aplica as edições guardadas a uma música do scan. Quando o scan já traz
+  /// os mesmos dados, a edição deixa de ser precisa e é esquecida.
+  Song _withEdits(Song s) {
+    final e = _edits[s.id];
+    if (e == null) return s;
+    if (mapEquals(_editOf(s), e)) {
+      _edits.remove(s.id);
+      _saveEdits();
+      return s;
+    }
+    return s.copyWith(
+      title: e['title'] as String?,
+      artist: e['artist'] as String?,
+      album: e['album'] as String?,
+      genre: e['genre'] as String?,
+      composer: e['composer'] as String?,
+      trackNumber: e['track'] as int?,
+    );
+  }
+
+  /// Assinatura do que se vê na lista — o refresh deteta edições feitas fora
+  /// do app, não só músicas novas/apagadas.
+  String _sig(Song s) =>
+      '${s.id}|${s.title}|${s.artist}|${s.album}|${s.duration.inSeconds}';
+
   // IDs de favoritos persistidos (carregados antes do scan)
   Set<String> _savedFavoriteIds = {};
 
@@ -210,7 +269,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
 
   bool _refreshing = false;
   DateTime? _lastRefresh;
-  static const _refreshMinInterval = Duration(seconds: 30);
+  static const _refreshMinInterval = Duration(seconds: 10);
 
   /// Timer para debounce do cache — evita re-serializar durante operações em lote.
   Timer? _cacheSaveTimer;
@@ -227,6 +286,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     }
     _savedFavoriteIds = SettingsStorageService.loadFavorites();
     _savedExcludedIds = SettingsStorageService.loadExcludedSongs();
+    _loadEdits();
     // Carregar pastas selecionadas e exclusões no estado inicial
     final savedFolders = SettingsStorageService.loadMusicFolders();
     if (savedFolders != null) {
@@ -321,12 +381,12 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       _allScannedSongs = scanned;
       _hasFullScan = true;
 
-      final before = {for (final s in state.songs) s.id};
+      final before = {for (final s in state.songs) _sig(s)};
       final after = {
         for (final s in scanned)
           if (!_savedExcludedIds.contains(s.id) &&
               _isInsideAny(s.folderPath, folders))
-            s.id,
+            _sig(_withEdits(s)),
       };
       if (before.length == after.length && before.containsAll(after)) {
         // Nada mudou na biblioteca; só atualiza a lista de pastas.
@@ -487,12 +547,25 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     final albums = _buildAlbumsFromSongs(newSongs);
     final artists = _buildArtistsFromSongs(newSongs);
     state = state.copyWith(songs: newSongs, albums: albums, artists: artists);
+    // A cópia do scan também muda — senão o próximo refresh/filtro repunha
+    // os dados antigos.
+    _allScannedSongs = [
+      for (final s in _allScannedSongs) s.id == updated.id ? updated : s,
+    ];
+    _edits[updated.id] = _editOf(updated);
+    _saveEdits();
     // Aguarda persistência do cache para garantir que os dados não sejam perdidos
     await _saveToCache(newSongs, albums, artists, immediate: true);
   }
 
   void removeSong(String songId) {
     final newSongs = state.songs.where((s) => s.id != songId).toList();
+    // Tira-a também da cópia do scan: senão voltava no próximo refresh.
+    _allScannedSongs = [
+      for (final s in _allScannedSongs)
+        if (s.id != songId) s,
+    ];
+    if (_edits.remove(songId) != null) _saveEdits();
     // Reconstrói álbuns/artistas para que as vistas derivadas (álbuns, artistas,
     // gêneros, pastas) também reflitam a remoção sem precisar de re-escanear.
     final albums = _buildAlbumsFromSongs(newSongs);
@@ -746,6 +819,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
               _isInsideAny(s.folderPath, folders) &&
               !_savedExcludedIds.contains(s.id),
         )
+        .map(_withEdits)
         .toList();
 
     if (filtered.isEmpty) {

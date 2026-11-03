@@ -390,6 +390,22 @@ class HomePage extends ConsumerWidget {
                   ),
                   const SizedBox(width: AppSpacing.xs),
                   _QuickChip(
+                    icon: Icons.auto_awesome_rounded,
+                    label: l10n.recapTitle,
+                    onTap: () => context.push('/recap'),
+                    colors: colors,
+                    theme: theme,
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  _QuickChip(
+                    icon: Icons.bookmarks_rounded,
+                    label: l10n.momentsTitle,
+                    onTap: () => context.push('/moments'),
+                    colors: colors,
+                    theme: theme,
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  _QuickChip(
                     icon: Icons.bar_chart_rounded,
                     label: l10n.homeQuickStatistics,
                     onTap: () => context.push('/statistics'),

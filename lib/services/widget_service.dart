@@ -82,4 +82,21 @@ class WidgetService {
       debugPrint('[WidgetService] update error: $e');
     }
   }
+
+  /// Linhas do widget Letra (só é chamado quando a linha cantada muda).
+  static Future<void> updateLyric({
+    required String prev,
+    required String cur,
+    required String next,
+  }) async {
+    try {
+      await _channel.invokeMethod('updateLyricWidget', {
+        'prev': prev,
+        'cur': cur,
+        'next': next,
+      });
+    } catch (e) {
+      debugPrint('[WidgetService] lyric update error: $e');
+    }
+  }
 }

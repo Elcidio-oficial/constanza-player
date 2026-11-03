@@ -65,17 +65,14 @@ class _EditViewState extends ConsumerState<_EditView> {
             itemBuilder: (_, i) {
               final line = lines[i];
               return _EditLineItem(
-                key: ValueKey('line_${i}_${line.text}'),
+                // Chave pela posição — NUNCA pelo texto: com o texto na chave, cada
+                // tecla recriava a caixa e o foco saltava para outra.
+                key: ValueKey('line_$i'),
                 line: line,
                 index: i,
                 colors: colors,
                 theme: theme,
                 onEditText: (text) => n.updateLine(i, text: text),
-                onSetTimestamp: () {
-                  final pos = ref.read(playerProvider).position;
-                  n.updateLine(i, timestamp: pos);
-                },
-                onClearTimestamp: () => n.updateLine(i, clearTimestamp: true),
                 onDelete: () => n.removeLine(i),
               );
             },
@@ -94,8 +91,6 @@ class _EditLineItem extends StatefulWidget {
     required this.colors,
     required this.theme,
     required this.onEditText,
-    required this.onSetTimestamp,
-    required this.onClearTimestamp,
     required this.onDelete,
   });
   final LyricLine line;
@@ -103,8 +98,6 @@ class _EditLineItem extends StatefulWidget {
   final ColorScheme colors;
   final ThemeData theme;
   final ValueChanged<String> onEditText;
-  final VoidCallback onSetTimestamp;
-  final VoidCallback onClearTimestamp;
   final VoidCallback onDelete;
 
   @override
@@ -148,23 +141,7 @@ class _EditLineItemState extends State<_EditLineItem> {
       ),
       child: Row(
         children: [
-          GestureDetector(
-            onTap: widget.onSetTimestamp,
-            onLongPress: widget.onClearTimestamp,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.sm,
-              ),
-              child: Text(
-                widget.line.formattedTimestamp,
-                style: t.textTheme.labelSmall?.copyWith(
-                  color: widget.line.isSynced ? c.primary : c.fadedText(0.3),
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: TextField(
               controller: _ctrl,

@@ -3,6 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:constanza_player/presentation/providers/player_provider.dart';
 import 'package:constanza_player/services/settings_storage_service.dart';
+import 'package:constanza_player/services/audio_effects_service.dart';
+
+export 'package:constanza_player/services/audio_effects_service.dart'
+    show SpatialMode, EqSettings;
 
 // ============================================================
 // PRESETS DO EQUALIZADOR
@@ -12,24 +16,60 @@ class EqPreset {
   const EqPreset({required this.id, required this.name, required this.bands});
   final String id;
   final String name;
-  final List<double> bands; // 5 bandas em dB: 60Hz, 250Hz, 1kHz, 4kHz, 16kHz
+  final List<double> bands; // 10 bandas em dB — ver kBandLabels
 }
 
+/// EQ gráfico de 10 bandas (oitavas), como nos equalizadores de estúdio.
+const kEqBandCount = 10;
+const kBandLabels = [
+  '31',
+  '62',
+  '125',
+  '250',
+  '500',
+  '1k',
+  '2k',
+  '4k',
+  '8k',
+  '16k',
+];
+const _kFlat = <double>[0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
 const kEqPresets = [
-  EqPreset(id: 'flat', name: 'Flat', bands: [0, 0, 0, 0, 0]),
-  EqPreset(id: 'rock', name: 'Rock', bands: [4, 2, -1, 3, 5]),
-  EqPreset(id: 'pop', name: 'Pop', bands: [-1, 2, 5, 2, -1]),
-  EqPreset(id: 'jazz', name: 'Jazz', bands: [3, 1, -2, 1, 4]),
-  EqPreset(id: 'classical', name: 'Clássico', bands: [4, 2, 0, 2, 4]),
-  EqPreset(id: 'hiphop', name: 'Hip Hop', bands: [5, 4, 0, 1, 3]),
-  EqPreset(id: 'electronic', name: 'Eletrônica', bands: [5, 3, 0, 2, 5]),
-  EqPreset(id: 'vocal', name: 'Vocal', bands: [-2, 0, 4, 3, 0]),
-  EqPreset(id: 'bass_boost', name: 'Bass+', bands: [6, 4, 0, 0, 0]),
-  EqPreset(id: 'treble_boost', name: 'Agudos+', bands: [0, 0, 0, 4, 6]),
-  EqPreset(id: 'custom', name: 'Custom', bands: [0, 0, 0, 0, 0]),
+  EqPreset(id: 'flat', name: 'Flat', bands: _kFlat),
+  EqPreset(id: 'rock', name: 'Rock', bands: [5, 4, 3, 1, -1, -1, 1, 3, 4, 5]),
+  EqPreset(id: 'pop', name: 'Pop', bands: [-1, 0, 2, 4, 5, 4, 2, 0, -1, -1]),
+  EqPreset(id: 'jazz', name: 'Jazz', bands: [4, 3, 1, 2, -1, -1, 0, 1, 3, 4]),
+  EqPreset(
+    id: 'classical',
+    name: 'Clássico',
+    bands: [5, 4, 3, 2, -1, -1, 0, 2, 3, 4],
+  ),
+  EqPreset(id: 'hiphop', name: 'Hip Hop', bands: [6, 5, 3, 1, -1, -1, 1, 1, 2, 3]),
+  EqPreset(
+    id: 'electronic',
+    name: 'Eletrônica',
+    bands: [6, 5, 2, 0, -2, 1, 0, 2, 4, 5],
+  ),
+  EqPreset(id: 'acoustic', name: 'Acústico', bands: [4, 4, 3, 1, 2, 1, 3, 3, 3, 2]),
+  EqPreset(id: 'vocal', name: 'Vocal', bands: [-2, -2, -1, 1, 3, 4, 4, 2, 0, -1]),
+  EqPreset(id: 'loudness', name: 'Loudness', bands: [5, 4, 1, 0, -1, 0, -1, 1, 4, 4]),
+  EqPreset(id: 'bass_boost', name: 'Bass+', bands: [7, 6, 4, 2, 0, 0, 0, 0, 0, 0]),
+  EqPreset(
+    id: 'treble_boost',
+    name: 'Agudos+',
+    bands: [0, 0, 0, 0, 0, 1, 2, 4, 5, 6],
+  ),
+  EqPreset(id: 'custom', name: 'Custom', bands: _kFlat),
 ];
 
-const kBandLabels = ['60Hz', '250Hz', '1kHz', '4kHz', '16kHz'];
+/// Converte a curva antiga de 5 bandas (60, 250, 1k, 4k, 16k Hz) em 10.
+List<double> _upgradeBands(List<double> b) {
+  if (b.length == kEqBandCount) return b;
+  if (b.length != 5) return List.of(_kFlat);
+  double mid(int i, int j) => (b[i] + b[j]) / 2;
+  return [b[0], b[0], mid(0, 1), b[1], mid(1, 2), b[2], mid(2, 3), b[3], mid(3, 4), b[4]];
+}
 
 // ============================================================
 // STATE
@@ -39,9 +79,13 @@ class AudioSettingsState {
   const AudioSettingsState({
     this.eqEnabled = false,
     this.eqPresetId = 'flat',
-    this.eqBands = const [0, 0, 0, 0, 0],
+    this.eqBands = _kFlat,
     this.bassBoost = 0.0,
     this.virtualizer = 0.0,
+    this.preamp = 0.0,
+    this.spatial = SpatialMode.off,
+    this.spatialIntensity = 6.0,
+    this.rotationSeconds = 8.0,
     this.crossfadeDuration = 0,
     this.playbackSpeed = 1.0,
     this.volumeNormalization = false,
@@ -59,6 +103,10 @@ class AudioSettingsState {
   final List<double> eqBands;
   final double bassBoost;
   final double virtualizer;
+  final double preamp; // dB, −12…+6
+  final SpatialMode spatial;
+  final double spatialIntensity; // 0–10
+  final double rotationSeconds; // 8D: duração de uma volta
   final int crossfadeDuration; // segundos (0 = off)
   final double playbackSpeed;
   final bool volumeNormalization;
@@ -102,6 +150,17 @@ class AudioSettingsState {
     return '${s.toStringAsFixed(2).replaceAll(RegExp(r'0+$'), '')}x';
   }
 
+  EqSettings get eqSettings => EqSettings(
+    enabled: eqEnabled,
+    bands: eqBands,
+    preamp: preamp,
+    bassBoost: bassBoost,
+    virtualizer: virtualizer,
+    spatial: spatial,
+    spatialIntensity: spatialIntensity,
+    rotationSeconds: rotationSeconds,
+  );
+
   EqPreset get currentPreset => kEqPresets.firstWhere(
     (p) => p.id == eqPresetId,
     orElse: () => kEqPresets.first,
@@ -115,6 +174,10 @@ class AudioSettingsState {
     'eqBands': eqBands,
     'bassBoost': bassBoost,
     'virtualizer': virtualizer,
+    'preamp': preamp,
+    'spatial': spatial.name,
+    'spatialIntensity': spatialIntensity,
+    'rotationSeconds': rotationSeconds,
     'crossfadeDuration': crossfadeDuration,
     'playbackSpeed': playbackSpeed,
     'volumeNormalization': volumeNormalization,
@@ -128,13 +191,18 @@ class AudioSettingsState {
     return AudioSettingsState(
       eqEnabled: json['eqEnabled'] as bool? ?? false,
       eqPresetId: json['eqPresetId'] as String? ?? 'flat',
-      eqBands:
-          (json['eqBands'] as List<dynamic>?)
-              ?.map((e) => (e as num).toDouble())
-              .toList() ??
-          const [0, 0, 0, 0, 0],
+      eqBands: _upgradeBands(
+        (json['eqBands'] as List<dynamic>?)
+                ?.map((e) => (e as num).toDouble())
+                .toList() ??
+            _kFlat,
+      ),
       bassBoost: (json['bassBoost'] as num?)?.toDouble() ?? 0.0,
       virtualizer: (json['virtualizer'] as num?)?.toDouble() ?? 0.0,
+      preamp: (json['preamp'] as num?)?.toDouble() ?? 0.0,
+      spatial: SpatialMode.values.asNameMap()[json['spatial']] ?? SpatialMode.off,
+      spatialIntensity: (json['spatialIntensity'] as num?)?.toDouble() ?? 6.0,
+      rotationSeconds: (json['rotationSeconds'] as num?)?.toDouble() ?? 8.0,
       crossfadeDuration: json['crossfadeDuration'] as int? ?? 0,
       playbackSpeed: (json['playbackSpeed'] as num?)?.toDouble() ?? 1.0,
       volumeNormalization: json['volumeNormalization'] as bool? ?? false,
@@ -151,6 +219,10 @@ class AudioSettingsState {
     List<double>? eqBands,
     double? bassBoost,
     double? virtualizer,
+    double? preamp,
+    SpatialMode? spatial,
+    double? spatialIntensity,
+    double? rotationSeconds,
     int? crossfadeDuration,
     double? playbackSpeed,
     bool? volumeNormalization,
@@ -169,6 +241,10 @@ class AudioSettingsState {
       eqBands: eqBands ?? this.eqBands,
       bassBoost: bassBoost ?? this.bassBoost,
       virtualizer: virtualizer ?? this.virtualizer,
+      preamp: preamp ?? this.preamp,
+      spatial: spatial ?? this.spatial,
+      spatialIntensity: spatialIntensity ?? this.spatialIntensity,
+      rotationSeconds: rotationSeconds ?? this.rotationSeconds,
       crossfadeDuration: crossfadeDuration ?? this.crossfadeDuration,
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       volumeNormalization: volumeNormalization ?? this.volumeNormalization,
@@ -258,6 +334,39 @@ class AudioSettingsNotifier extends StateNotifier<AudioSettingsState> {
 
   void setVirtualizer(double value) {
     state = state.copyWith(virtualizer: value.clamp(0.0, 10.0));
+    _save();
+  }
+
+  void setPreamp(double db) {
+    state = state.copyWith(preamp: db.clamp(-12.0, 6.0));
+    _save();
+  }
+
+  void setSpatial(SpatialMode mode) {
+    state = state.copyWith(spatial: mode);
+    _save();
+  }
+
+  void setSpatialIntensity(double value) {
+    state = state.copyWith(spatialIntensity: value.clamp(0.0, 10.0));
+    _save();
+  }
+
+  void setRotationSeconds(double value) {
+    state = state.copyWith(rotationSeconds: value.clamp(3.0, 20.0));
+    _save();
+  }
+
+  /// Volta tudo ao neutro (curva plana, sem efeitos), mantendo o EQ ligado.
+  void resetEq() {
+    state = state.copyWith(
+      eqPresetId: 'flat',
+      eqBands: List.of(_kFlat),
+      preamp: 0,
+      bassBoost: 0,
+      virtualizer: 0,
+      spatial: SpatialMode.off,
+    );
     _save();
   }
 

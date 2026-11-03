@@ -19,7 +19,7 @@ import 'package:constanza_player/presentation/providers/library_provider.dart';
 import 'package:constanza_player/presentation/providers/audio_settings_provider.dart';
 import 'package:constanza_player/services/media_library/media_library_backend.dart';
 import 'package:constanza_player/services/widget_service.dart';
-
+import 'package:constanza_player/services/listening_stats_service.dart';
 // ============================================================
 // STATE
 // ============================================================
@@ -138,6 +138,8 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
         if (mounted) {
           state = state.copyWith(isPlaying: v);
           _updateWidget();
+          // Pausa: grava já o tempo de escuta acumulado.
+          if (!v) unawaited(ListeningStatsService.flush());
         }
       }),
     );
@@ -150,6 +152,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
         final diff = (pos - _lastEmittedPos).abs();
         if (diff < const Duration(milliseconds: 100)) return;
         _lastEmittedPos = pos;
+        _countListened(pos);
         state = state.copyWith(position: pos);
         // Salvar estado a cada 10s de reprodução para restauração robusta
         final sec = pos.inSeconds;
@@ -188,6 +191,25 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     _handler.onCompleted = _onCompleted;
     _handler.onToggleFavorite = _onToggleFavoriteFromNotification;
   }
+
+  /// Soma ao mês o tempo realmente ouvido: só avanços pequenos da posição
+  /// com a música a tocar. Saltos (seek, troca de faixa) não contam.
+  void _countListened(Duration pos) {
+    final song = state.currentSong;
+    final prev = _statPos;
+    _statPos = pos;
+    if (song == null || !state.isPlaying || song.id != _statSongId) {
+      _statSongId = song?.id;
+      return;
+    }
+    final delta = pos - prev;
+    if (delta > Duration.zero && delta < const Duration(seconds: 3)) {
+      ListeningStatsService.addListened(song, delta);
+    }
+  }
+
+  Duration _statPos = Duration.zero;
+  String? _statSongId;
 
   void _onToggleFavoriteFromNotification() {
     toggleFavorite();
@@ -276,6 +298,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
       _sendArtworkToNotification(song.numericId);
       _updateWidget();
       _ref.read(playlistProvider.notifier).trackPlay(song);
+      ListeningStatsService.recordPlay(song);
       // A análise de BPM/tonalidade é SOB DEMANDA: roda só quando o badge do
       // Now Playing fica visível (ver _AnalysisBadge). Antes disparava em toda
       // troca de faixa — decodificar 60s via MediaCodec a cada música, em
@@ -312,6 +335,14 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     if (audioSettings.sleepTimerEndOfTrack) {
       _handler.pause();
       _ref.read(audioSettingsProvider.notifier).onTrackCompleted();
+      return;
+    }
+
+    // Estúdio de sincronização aberto: a faixa não pode mudar a meio do
+    // trabalho — volta ao início e pausa.
+    if (holdTrack) {
+      _handler.seek(Duration.zero);
+      _handler.pause();
       return;
     }
 
@@ -355,6 +386,20 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
         : List.of(list);
     state = state.copyWith(queue: active, originalQueue: List.of(list));
     _loadAndPlay(song);
+  }
+
+  /// Toca [song] a partir de [position] (ex.: um Momento guardado). Se já é a
+  /// faixa atual, só salta; senão carrega-a sozinha e salta quando estiver pronta.
+  Future<void> playSongAt(Song song, Duration position) async {
+    if (state.currentSong?.id == song.id) {
+      seek(position);
+      if (!state.isPlaying) togglePlayPause();
+      return;
+    }
+    playSong(song);
+    final lock = _loadLock;
+    if (lock != null) await lock;
+    if (mounted && state.currentSong?.id == song.id) seek(position);
   }
 
   /// Toca áudio(s) abertos externamente ("Abrir com" / Compartilhar).
@@ -581,6 +626,9 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     }
   }
 
+  /// Quando true, o fim da faixa não avança para a próxima (Estúdio).
+  bool holdTrack = false;
+
   void cycleRepeatMode() {
     state = state.copyWith(
       repeatMode: switch (state.repeatMode) {
@@ -693,17 +741,8 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
   void setCrossfadeDuration(int seconds) =>
       _handler.setCrossfadeDuration(seconds);
 
-  Future<void> applyEqSettings({
-    required bool enabled,
-    required List<double> bands,
-    required double bassBoost,
-    required double virtualizer,
-  }) => _handler.applyEqSettings(
-    enabled: enabled,
-    bands: bands,
-    bassBoost: bassBoost,
-    virtualizer: virtualizer,
-  );
+  Future<void> applyEqSettings(EqSettings settings) =>
+      _handler.applyEqSettings(settings);
 
   // ── Persistência de estado ──────────────────────────────
 

@@ -178,7 +178,6 @@ class _SleepTimerBottomSheetState
                   ),
                   Switch.adaptive(
                     value: s.sleepTimerFadeOut,
-                    activeTrackColor: colors.primary,
                     onChanged: notifier.setFadeOut,
                   ),
                 ],

@@ -133,17 +133,23 @@ class _AppShellState extends ConsumerState<AppShell>
     ref.listen<AudioSettingsState>(audioSettingsProvider, (prev, next) {
       final player = ref.read(playerProvider.notifier);
 
-      // EQ: aplica quando enabled/bands/bassBoost/virtualizer mudam
-      if (prev?.eqEnabled != next.eqEnabled ||
-          prev?.eqBands != next.eqBands ||
-          prev?.bassBoost != next.bassBoost ||
-          prev?.virtualizer != next.virtualizer) {
-        player.applyEqSettings(
-          enabled: next.eqEnabled,
-          bands: next.eqBands,
-          bassBoost: next.bassBoost,
-          virtualizer: next.virtualizer,
-        );
+      // EQ e efeitos: aplica quando qualquer parâmetro muda
+      ({bool e, List<double> b, double p, double bb, double v,
+        SpatialMode s, double i, double r})? key(AudioSettingsState? x) =>
+          x == null
+          ? null
+          : (
+              e: x.eqEnabled,
+              b: x.eqBands,
+              p: x.preamp,
+              bb: x.bassBoost,
+              v: x.virtualizer,
+              s: x.spatial,
+              i: x.spatialIntensity,
+              r: x.rotationSeconds,
+            );
+      if (key(prev) != key(next)) {
+        player.applyEqSettings(next.eqSettings);
       }
 
       // Velocidade: aplica quando muda
@@ -176,12 +182,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
       // EQ: guarda a config para ser reaplicada quando o sessionId chegar
       // (_reinitEq no player cuida disso automaticamente)
-      player.applyEqSettings(
-        enabled: s.eqEnabled,
-        bands: s.eqBands,
-        bassBoost: s.bassBoost,
-        virtualizer: s.virtualizer,
-      );
+      player.applyEqSettings(s.eqSettings);
     }
 
     // ── Extração de cor + re-apply na notificação (listener unificado) ─────

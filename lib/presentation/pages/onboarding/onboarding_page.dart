@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:constanza_player/presentation/widgets/brand_logo.dart';
 import 'package:constanza_player/core/theme/color_scheme_x.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
 import 'package:constanza_player/services/permission_service.dart';
@@ -312,27 +313,7 @@ class _WelcomePage extends StatelessWidget {
           const SizedBox(height: 24),
 
           // Logo
-          Container(
-            width: 120,
-            height: 120,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: colors.onSurface.withValues(alpha: 0.12),
-                width: 1.5,
-              ),
-            ),
-            child: Center(
-              child: Text(
-                'C',
-                style: theme.textTheme.displayLarge?.copyWith(
-                  color: colors.primary,
-                  fontSize: 52,
-                  fontWeight: FontWeight.w200,
-                ),
-              ),
-            ),
-          ),
+          const BrandLogo(size: 120),
 
           const SizedBox(height: 40),
 

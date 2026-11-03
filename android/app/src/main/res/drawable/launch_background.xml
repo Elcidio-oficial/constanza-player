@@ -3,13 +3,11 @@
      Fundo do tema (claro/escuro via launch_bg) + ícone centralizado. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/launch_bg" />
-    <!-- @mipmap/ic_launcher é um adaptive-icon (XML) em API 26+; <bitmap> exige
-         um raster e rebenta ("requires a valid 'src'"). Usamos <item
-         android:drawable> com tamanho explícito (válido em API 23+, minSdk=24),
-         que desenha adaptive-icons sem problema. -->
+    <!-- Símbolo da marca: preto no tema claro, branco no escuro
+         (drawable-night-xxxhdpi). Mesmo ficheiro do splash do Android 12+. -->
     <item
         android:gravity="center"
         android:width="160dp"
         android:height="160dp"
-        android:drawable="@mipmap/ic_launcher" />
+        android:drawable="@drawable/splash_logo" />
 </layer-list>

@@ -8,6 +8,9 @@ object WidgetConstants {
     const val KEY_ARTWORK_PATH = "widget_artwork_path"
     const val KEY_IS_FAVORITE = "widget_is_favorite"
     const val KEY_REPEAT_MODE = "widget_repeat_mode" // 0=off, 1=all, 2=one
+    const val KEY_LYRIC_PREV = "widget_lyric_prev"
+    const val KEY_LYRIC_CUR = "widget_lyric_cur"
+    const val KEY_LYRIC_NEXT = "widget_lyric_next"
 
     const val ACTION_PREV          = "com.constanza.constanza_player.WIDGET_PREV"
     const val ACTION_PLAY_PAUSE    = "com.constanza.constanza_player.WIDGET_PLAY_PAUSE"
@@ -20,6 +23,7 @@ object WidgetConstants {
     const val ACTION_OPEN_SETTINGS     = "com.constanza.constanza_player.WIDGET_OPEN_SETTINGS"
     const val ACTION_OPEN_NOW_PLAYING  = "com.constanza.constanza_player.WIDGET_OPEN_NOW_PLAYING"
     const val ACTION_OPEN_SLEEP_TIMER  = "com.constanza.constanza_player.WIDGET_OPEN_SLEEP_TIMER"
+    const val ACTION_OPEN_LYRICS       = "com.constanza.constanza_player.WIDGET_OPEN_LYRICS"
 
     const val EXTRA_DEEPLINK_ROUTE = "deeplink_route"
 

@@ -44,71 +44,69 @@ class ReleaseNotes {
 /// programa). Ao mudar a versão no pubspec, atualize [currentReleaseNotes];
 /// `test/release_notes_test.dart` falha se ficarem desalinhadas.
 final currentReleaseNotes = ReleaseNotes(
-  version: '1.7.0',
-  date: DateTime(2026, 10, 27),
+  version: '1.8.0',
+  date: DateTime(2026, 11, 3),
   highlights: const [
     ReleaseNoteItem(
-      icon: Icons.light_mode_rounded,
-      titlePt: 'Modo claro em todo o app',
+      icon: Icons.threesixty_rounded,
+      titlePt: 'Som 3D e 8D',
       bodyPt:
-          'Escolha Sistema, Claro ou Escuro em Configurações → Aparência. '
-          'Now Playing, letras, Modo Carro e o leitor flutuante também mudam.',
-      titleEn: 'Light mode everywhere',
+          'O 3D põe a música em colunas virtuais à sua frente; o 8D faz o som '
+          'girar à volta da cabeça. Melhor com auscultadores.',
+      titleEn: '3D and 8D sound',
       bodyEn:
-          'Pick System, Light or Dark in Settings → Appearance. Now Playing, '
-          'lyrics, Car Mode and the floating player follow it too.',
+          '3D places the music on virtual speakers in front of you; 8D makes '
+          'it circle your head. Best with headphones.',
     ),
     ReleaseNoteItem(
-      icon: Icons.widgets_rounded,
-      titlePt: 'Widgets redesenhados',
+      icon: Icons.equalizer_rounded,
+      titlePt: 'Equalizador profissional',
       bodyPt:
-          'Os seis widgets da tela inicial seguem o claro/escuro e as cores '
-          'do seu papel de parede, com capas inteiras e controlos maiores.',
-      titleEn: 'Redesigned widgets',
+          '10 bandas com curva de resposta, pré-amplificador e limitador: '
+          'pode subir os graves sem o som distorcer.',
+      titleEn: 'Pro equalizer',
       bodyEn:
-          'All six home-screen widgets follow light/dark and your wallpaper '
-          'colours, with full covers and bigger controls.',
+          '10 bands with a response curve, preamp and limiter: boost the bass '
+          'without distortion.',
     ),
     ReleaseNoteItem(
-      icon: Icons.ios_share_rounded,
-      titlePt: 'Partilhar ficou mais bonito',
+      icon: Icons.auto_awesome_rounded,
+      titlePt: 'Retrospetiva do mês',
       bodyPt:
-          'Pré-visualize o poster antes de partilhar e escolha entre Capa, '
-          'Vinil, Editorial, Cartão e Citação.',
-      titleEn: 'Better sharing',
+          'Horas ouvidas, músicas e artistas favoritos e a frase que mais '
+          'ouviu, em cartões prontos a partilhar.',
+      titleEn: 'Monthly recap',
       bodyEn:
-          'Preview the poster before sharing and choose Cover, Vinyl, '
-          'Editorial, Card or Quote.',
+          'Hours listened, top songs and artists and the line you heard the '
+          'most, as cards ready to share.',
     ),
     ReleaseNoteItem(
-      icon: Icons.speed_rounded,
-      titlePt: 'Mais rápido e fluido',
+      icon: Icons.bookmarks_rounded,
+      titlePt: 'Momentos',
       bodyPt:
-          '120 Hz nos aparelhos que permitem, tela inicial mais leve durante '
-          'a reprodução e BPM/tonalidade mais precisos.',
-      titleEn: 'Faster and smoother',
+          'Toque longo numa linha da letra para a guardar e voltar a ouvi-la '
+          'exatamente nesse ponto.',
+      titleEn: 'Moments',
       bodyEn:
-          '120 Hz on supported phones, a lighter home screen while playing '
-          'and more accurate BPM and key.',
+          'Long-press a lyric line to save it and hear it again from that '
+          'exact point.',
     ),
   ],
   fixesPt: const [
-    '"Avaliar na Play Store" volta a abrir a página do app.',
-    'Quando outro leitor é o padrão, o app explica como mudar em vez de o '
-        'abrir.',
-    'O cartão "A tocar" da Início abre o Now Playing completo.',
-    'A versão mostrada em "Sobre" estava desatualizada.',
-    'Artistas, Álbuns e outras listas ficavam com fundo preto no modo claro.',
-    'Novo seletor de colunas e nova página "Sobre".',
+    'Modo claro em todo o app e widgets redesenhados.',
+    'Os widgets Grande e Capa passam a 4 colunas e ajustam-se quando '
+        'estreitos.',
+    'Animação mais suave no widget de letras.',
+    'Posters de letra legíveis no tom claro.',
+    'Reprodução mais estável, sem falhas com o equalizador ligado.',
   ],
   fixesEn: const [
-    '"Rate on Play Store" opens the app page again.',
-    'When another player is the default, the app explains how to change it '
-        'instead of opening it.',
-    'The "Now playing" card on Home opens the full player.',
-    'The version shown in "About" was out of date.',
-    'Artists, Albums and other lists had a black background in light mode.',
-    'New column picker and a new "About" page.',
+    'Light mode across the app and redesigned widgets.',
+    'The Large and Cover widgets are now 4 columns wide and adapt when '
+        'narrow.',
+    'Smoother animation in the lyrics widget.',
+    'Lyrics posters are readable in light tone.',
+    'More stable playback, no glitches with the equalizer on.',
   ],
 );
 

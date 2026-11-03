@@ -40,7 +40,6 @@ class _CustomNpColorsSheetState extends ConsumerState<_CustomNpColorsSheet> {
     final notifier = ref.read(themeProvider.notifier);
     final colors = widget.colors;
     final theme = widget.theme;
-    final accentColor = ref.watch(artworkPaletteProvider)?.dominant;
     final l10n = AppLocalizations.of(context);
 
     return SafeArea(
@@ -90,8 +89,6 @@ class _CustomNpColorsSheetState extends ConsumerState<_CustomNpColorsSheet> {
               ),
               value: themeState.useCustomNpColors,
               onChanged: (_) => notifier.toggleCustomNpColors(),
-              activeThumbColor: accentColor ?? colors.primary,
-              activeTrackColor: accentColor?.withValues(alpha: 0.3),
               trackOutlineColor: WidgetStatePropertyAll(
                 colors.onSurface.withValues(alpha: 0.15),
               ),

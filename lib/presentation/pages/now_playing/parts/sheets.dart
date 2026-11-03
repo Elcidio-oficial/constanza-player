@@ -61,9 +61,6 @@ class _EqBottomSheet extends ConsumerWidget {
                   Switch.adaptive(
                     value: audioState.eqEnabled,
                     onChanged: (_) => notifier.toggleEq(),
-                    activeTrackColor: colors.primary,
-                    inactiveTrackColor: colors.onSurface.withValues(alpha: 0.1),
-                    thumbColor: WidgetStatePropertyAll(colors.onSurface),
                   ),
                 ],
               ),
@@ -185,7 +182,7 @@ class _EqBottomSheet extends ConsumerWidget {
                           ),
                           const SizedBox(width: 4),
                           ...List.generate(
-                            5,
+                            kEqBandCount,
                             (i) => Expanded(
                               child: Column(
                                 children: [

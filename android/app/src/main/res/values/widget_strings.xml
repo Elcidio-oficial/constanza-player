@@ -22,4 +22,7 @@
     <string name="widget_desc_capsule">Pílula discreta: reproduzir e avançar</string>
     <string name="widget_desc_cover">Cartão com a capa da música em destaque</string>
     <string name="widget_desc_shortcuts">Leitor com atalhos para fila, playlists e temporizador</string>
+    <string name="widget_desc_lyrics">A letra da música, linha a linha, no ecrã inicial</string>
+    <string name="widget_lyrics_empty">A letra aparece aqui quando a música tocar</string>
+    <string name="widget_lyrics_instrumental">♪</string>
 </resources>

@@ -5,10 +5,17 @@ class _LyricsViewMode extends StatelessWidget {
   const _LyricsViewMode({
     required this.lines,
     required this.currentIndex,
+    required this.style,
+    required this.focusColor,
+    required this.syncOffset,
+    required this.clock,
+    required this.progressOf,
+    required this.pulseOf,
     required this.scroll,
     required this.baseFontSize,
     required this.colors,
     required this.onSeek,
+    required this.onLongPress,
     required this.onUserScrollStart,
     required this.onUserScrollEnd,
     required this.keyFor,
@@ -17,15 +24,59 @@ class _LyricsViewMode extends StatelessWidget {
   });
   final List<LyricLine> lines;
   final int currentIndex;
+  final LyricsStyle style;
+  final Color focusColor;
+
+  /// Ajuste de sincronização (positivo = letra mais cedo).
+  final Duration syncOffset;
+
+  /// Posição estimada a 60 fps — só a linha cantada e a pausa ouvem.
+  final ValueListenable<Duration> clock;
+  final double Function(Duration position) progressOf;
+  final double Function(Duration position)? pulseOf;
   final ScrollController scroll;
   final double baseFontSize;
   final ColorScheme colors;
   final ValueChanged<Duration?> onSeek;
+  final ValueChanged<int> onLongPress;
   final VoidCallback onUserScrollStart;
   final VoidCallback onUserScrollEnd;
   final GlobalKey Function(int idx) keyFor;
   final double horizontalPadding;
   final TextAlign textAlign;
+
+  /// Pausa a partir da qual aparece o indicador instrumental.
+  static const _minGap = Duration(seconds: 7);
+
+  /// Tempo que a linha fica "a ser cantada" antes de a pausa aparecer.
+  static const _linger = Duration(milliseconds: 3500);
+
+  /// Indicador da pausa depois da linha [i] (ou da introdução, se -1).
+  Widget? _gapAfter(int i) {
+    if (!style.showGaps) return null;
+    final Duration from;
+    final Duration? to;
+    if (i < 0) {
+      to = lines.isEmpty ? null : lines.first.timestamp;
+      from = Duration.zero;
+      if (to == null || to < const Duration(seconds: 5)) return null;
+    } else {
+      final cur = lines[i].timestamp;
+      to = i + 1 < lines.length ? lines[i + 1].timestamp : null;
+      if (cur == null || to == null || to - cur < _minGap) return null;
+      from = cur + _linger;
+    }
+    return LyricsGapIndicator(
+      clock: clock,
+      // Tempos da letra → tempo da música (o ajuste adianta a letra).
+      from: i < 0 ? from : from - syncOffset,
+      to: to - syncOffset,
+      color: focusColor,
+      alignment: textAlign == TextAlign.center
+          ? Alignment.center
+          : Alignment.centerLeft,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,18 +85,42 @@ class _LyricsViewMode extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final centerPad = constraints.maxHeight / 2;
+        final intro = _gapAfter(-1);
 
         return NotificationListener<ScrollNotification>(
           onNotification: (n) {
-            if (n is UserScrollNotification) {
-              if (n.direction != ScrollDirection.idle) {
-                onUserScrollStart();
-              } else {
-                onUserScrollEnd();
-              }
+            // Só gestos do dedo (dragDetails != null) contam como "o
+            // utilizador está a ver outra parte"; os scrolls do próprio
+            // auto-foco não.
+            if (n is ScrollStartNotification && n.dragDetails != null) {
+              onUserScrollStart();
+            } else if (n is ScrollUpdateNotification && n.dragDetails != null) {
+              onUserScrollStart();
+            } else if (n is ScrollEndNotification) {
+              onUserScrollEnd();
+            } else if (n is UserScrollNotification &&
+                n.direction == ScrollDirection.idle) {
+              onUserScrollEnd();
             }
             return false;
           },
+          // ClipRect: o desfoque do movimento Foco não pode "sangrar" por
+          // cima do mini-player. ShaderMask: as linhas desvanecem nas
+          // pontas em vez de serem cortadas a seco.
+          child: ClipRect(
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.transparent,
+                  Colors.black,
+                  Colors.black,
+                  Colors.transparent,
+                ],
+                stops: [0, 0.07, 0.9, 1],
+              ).createShader(r),
           // ListView com children explícitos (não-lazy) — garante que todos
           // os GlobalKeys tenham context para o Scrollable.ensureVisible.
           child: ListView(
@@ -58,81 +133,42 @@ class _LyricsViewMode extends StatelessWidget {
               right: horizontalPadding,
             ),
             children: [
-              for (int i = 0; i < lines.length; i++)
-                _LyricLineItem(
+              if (intro != null) intro,
+              for (int i = 0; i < lines.length; i++) ...[
+                GestureDetector(
                   key: keyFor(i),
-                  line: lines[i],
-                  isCurrent: i == currentIndex,
-                  distance: currentIndex >= 0 ? (i - currentIndex).abs() : 0,
-                  isPast: currentIndex >= 0 && i < currentIndex,
-                  hasActive: currentIndex >= 0,
-                  baseFontSize: baseFontSize,
-                  colors: colors,
-                  onSeek: onSeek,
-                  textAlign: textAlign,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: lines[i].isSynced ? () => onSeek(lines[i].timestamp) : null,
+                  onLongPress: () {
+                    HapticFeedback.mediumImpact();
+                    onLongPress(i);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: LyricLineFx(
+                      text: lines[i].text,
+                      offset: currentIndex >= 0 ? i - currentIndex : null,
+                      style: style,
+                      baseColor: colors.onSurface,
+                      focusColor: focusColor,
+                      fontSize: baseFontSize,
+                      textAlign: textAlign,
+                      clock: i == currentIndex ? clock : null,
+                      progressOf: progressOf,
+                      pulseOf: pulseOf,
+                    ),
+                  ),
                 ),
+                // Só a pausa logo a seguir à linha cantada pode estar ativa;
+                // as outras nem são construídas.
+                if (i == currentIndex) ?_gapAfter(i),
+              ],
             ],
+          ),
+            ),
           ),
         );
       },
-    );
-  }
-}
-
-class _LyricLineItem extends StatelessWidget {
-  const _LyricLineItem({
-    super.key,
-    required this.line,
-    required this.isCurrent,
-    required this.distance,
-    required this.isPast,
-    required this.hasActive,
-    required this.baseFontSize,
-    required this.colors,
-    required this.onSeek,
-    required this.textAlign,
-  });
-
-  final LyricLine line;
-  final bool isCurrent;
-  final int distance;
-  final bool isPast;
-  final bool hasActive;
-  final double baseFontSize;
-  final ColorScheme colors;
-  final ValueChanged<Duration?> onSeek;
-  final TextAlign textAlign;
-
-  @override
-  Widget build(BuildContext context) {
-    final alpha = isCurrent
-        ? 1.0
-        : !hasActive
-        ? 0.45
-        : isPast
-        ? (0.35 - distance * 0.05).clamp(0.08, 0.35)
-        : (0.45 - distance * 0.06).clamp(0.1, 0.45);
-
-    final fontSize = isCurrent ? baseFontSize * 1.15 : baseFontSize;
-
-    return GestureDetector(
-      onTap: line.isSynced ? () => onSeek(line.timestamp) : null,
-      behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 400),
-          curve: Curves.easeOutCubic,
-          style: TextStyle(
-            color: colors.onSurface.withValues(alpha: alpha),
-            fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
-            fontSize: fontSize,
-            height: 1.35,
-          ),
-          textAlign: textAlign,
-          child: Text(line.text, textAlign: textAlign),
-        ),
-      ),
     );
   }
 }
