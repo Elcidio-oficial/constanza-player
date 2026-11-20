@@ -18,6 +18,8 @@ import android.os.Bundle
 import android.util.SizeF
 import android.view.KeyEvent
 import android.widget.RemoteViews
+import com.ryanheise.audioservice.AudioServicePlugin
+import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.MethodChannel
 
@@ -41,9 +43,9 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            WidgetConstants.ACTION_PREV       -> sendMediaButton(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-            WidgetConstants.ACTION_PLAY_PAUSE -> sendMediaButton(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-            WidgetConstants.ACTION_NEXT       -> sendMediaButton(context, KeyEvent.KEYCODE_MEDIA_NEXT)
+            WidgetConstants.ACTION_PREV       -> mediaAction(context, "previous", KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            WidgetConstants.ACTION_PLAY_PAUSE -> mediaAction(context, "playPause", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            WidgetConstants.ACTION_NEXT       -> mediaAction(context, "next", KeyEvent.KEYCODE_MEDIA_NEXT)
             WidgetConstants.ACTION_TOGGLE_FAV -> {
                 // Só optimistic-update se o engine estiver vivo. Caso contrário,
                 // o estado real não vai mudar e teríamos um "ghost state" no widget.
@@ -156,9 +158,132 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         else -> R.drawable.ic_widget_repeat_off
     }
 
+    /** Aplica o estilo de botões escolhido na app (imagens desenhadas pelo
+     *  Flutter). Só no Android 12+: antes disso o RemoteViews não consegue
+     *  tirar o `tint` do layout, que pintaria a imagem toda de uma cor.
+     *  [hasPrev]/[hasNext]: o layout tem esses botões (um id inexistente
+     *  faria o widget falhar ao carregar). */
+    /** Ícone clássico de play/pausa — só quando não há estilo personalizado.
+     *  Duas imagens na mesma vista faziam o launcher do MIUI deslocar todas
+     *  as seguintes um botão para a direita. */
+    /** Ícone clássico de play/pausa, com o círculo na cor da capa (como no
+     *  A tocar). Sem capa — ou Android < 12 — fica a cor de destaque normal. */
+    @Suppress("UNUSED_PARAMETER")
+    protected fun setPlayPauseClassic(
+        context: Context,
+        views: RemoteViews,
+        res: Int,
+        artwork: Bitmap? = null,
+    ) {
+        views.setImageViewResource(R.id.widget_play_pause, res)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val accent = artwork?.let { accentFromArt(it) } ?: return
+        views.setColorStateList(
+            R.id.widget_play_pause,
+            "setBackgroundTintList",
+            android.content.res.ColorStateList.valueOf(accent),
+        )
+        // Ícone preto ou branco, o que tiver mais contraste com o círculo.
+        val ink = if (androidx.core.graphics.ColorUtils.calculateLuminance(accent) > 0.179)
+            android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        views.setColorStateList(
+            R.id.widget_play_pause,
+            "setImageTintList",
+            android.content.res.ColorStateList.valueOf(ink),
+        )
+    }
+
+    /** Cor viva da capa: a tonalidade com mais peso entre os píxeis
+     *  saturados; capas neutras ficam num cinza escuro. */
+    private fun accentFromArt(art: Bitmap): Int? = try {
+        val s = 24
+        val small = Bitmap.createScaledBitmap(art, s, s, true)
+        val hsl = FloatArray(3)
+        val weight = DoubleArray(12)
+        val sumH = DoubleArray(12); val sumS = DoubleArray(12); val sumL = DoubleArray(12)
+        for (y in 0 until s) for (x in 0 until s) {
+            androidx.core.graphics.ColorUtils.colorToHSL(small.getPixel(x, y), hsl)
+            if (hsl[1] < 0.25f || hsl[2] < 0.15f || hsl[2] > 0.85f) continue
+            val b = ((hsl[0] / 30f).toInt()).coerceIn(0, 11)
+            val w = hsl[1].toDouble()
+            weight[b] += w; sumH[b] += hsl[0] * w; sumS[b] += hsl[1] * w; sumL[b] += hsl[2] * w
+        }
+        if (small !== art) small.recycle()
+        val best = weight.indices.maxByOrNull { weight[it] } ?: 0
+        if (weight[best] < 4.0) {
+            0xFF2B2B2B.toInt() // capa sem cor forte
+        } else {
+            val w = weight[best]
+            val out = floatArrayOf(
+                (sumH[best] / w).toFloat(),
+                (sumS[best] / w).toFloat().coerceIn(0.45f, 0.95f),
+                (sumL[best] / w).toFloat().coerceIn(0.38f, 0.58f),
+            )
+            androidx.core.graphics.ColorUtils.HSLToColor(out)
+        }
+    } catch (_: Exception) { null }
+
+    /** Desligado: o launcher do MIUI estragava/trocava as imagens personalizadas
+     *  a cada play/next. Os widgets ficam sempre com os controlos clássicos. */
+    protected fun styleControls(
+        context: Context,
+        views: RemoteViews,
+        isPlaying: Boolean,
+        hasPrev: Boolean,
+        hasNext: Boolean,
+    ) {
+        if (!STYLED_WIDGET_CONTROLS) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val prefs = context.getSharedPreferences(WidgetConstants.PREFS, Context.MODE_PRIVATE)
+        if (prefs.getInt(WidgetConstants.KEY_CONTROL_STYLE, 0) == 0) return
+        fun apply(id: Int, key: String) {
+            // Por URI (ver WidgetControlProvider): carregado na hora, na
+            // própria vista — Bitmap/Icon trocavam-se entre botões no MIUI.
+            val path = prefs.getString(key, null) ?: return
+            // Bitmap novo a cada atualização (nunca partilhado nem em cache):
+            // o MIUI baralhava URIs/Icons e bitmaps reutilizados.
+            val bmp = try { BitmapFactory.decodeFile(path) } catch (_: Exception) { null } ?: return
+            views.setImageViewBitmap(id, bmp)
+            views.setInt(id, "setBackgroundResource", 0)
+            views.setViewPadding(id, 0, 0, 0, 0)
+            views.setColorStateList(id, "setImageTintList", null)
+        }
+        apply(
+            R.id.widget_play_pause,
+            if (isPlaying) WidgetConstants.KEY_CONTROL_PAUSE else WidgetConstants.KEY_CONTROL_PLAY,
+        )
+        if (hasPrev) apply(R.id.widget_prev, WidgetConstants.KEY_CONTROL_PREV)
+        if (hasNext) apply(R.id.widget_next, WidgetConstants.KEY_CONTROL_NEXT)
+    }
+
     /** Drawable para favorito conforme estado. */
     protected fun favoriteDrawable(isFavorite: Boolean): Int =
         if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+
+    /** Play/próxima/anterior. Fala direto com o Dart pelo motor vivo — o
+     *  `ACTION_MEDIA_BUTTON` perdia-se quando o AudioService já tinha parado
+     *  (app fechado com a música em pausa). Sem motor (app limpo dos recentes)
+     *  arranca a app invisível para restaurar a última música e executar a ação. */
+    private fun mediaAction(context: Context, action: String, keyCode: Int) {
+        val engine = liveEngine()
+        if (engine == null) {
+            AppEngine.startHeadless(context, action)
+            return
+        }
+        val app = context.applicationContext
+        try {
+            MethodChannel(engine.dartExecutor.binaryMessenger, WidgetConstants.WIDGET_CHANNEL)
+                .invokeMethod("mediaAction", action, object : MethodChannel.Result {
+                    override fun success(result: Any?) {
+                        if (result != true) sendMediaButton(app, keyCode)
+                    }
+                    override fun error(code: String, msg: String?, details: Any?) = sendMediaButton(app, keyCode)
+                    override fun notImplemented() = sendMediaButton(app, keyCode)
+                })
+        } catch (_: Exception) {
+            sendMediaButton(context, keyCode)
+        }
+    }
 
     private fun sendMediaButton(context: Context, keyCode: Int) {
         val pkg = context.packageName
@@ -178,8 +303,7 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
      *  Retorna `true` se o engine estava vivo e a chamada foi enviada; `false` se o app
      *  está killed — nesse caso o caller não deve fazer optimistic update no prefs. */
     private fun invokeFlutter(context: Context, method: String): Boolean {
-        val engine = FlutterEngineCache.getInstance().get(WidgetConstants.FLUTTER_ENGINE_ID)
-            ?: return false
+        val engine = liveEngine() ?: return false
         return try {
             MethodChannel(engine.dartExecutor.binaryMessenger, WidgetConstants.WIDGET_CHANNEL)
                 .invokeMethod(method, null)
@@ -187,6 +311,15 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** Motor Flutter ainda em execução. A chave do audio_service sai do cache
+     *  quando ele destrói o motor; a nossa ([WidgetConstants.FLUTTER_ENGINE_ID])
+     *  pode ficar a apontar para um motor já destruído. */
+    private fun liveEngine(): FlutterEngine? {
+        val cache = FlutterEngineCache.getInstance()
+        if (!cache.contains(AudioServicePlugin.getFlutterEngineId())) return null
+        return cache.get(WidgetConstants.FLUTTER_ENGINE_ID)
     }
 
     /** Refresha TODOS os providers de widget — necessário porque o utilizador pode
@@ -242,6 +375,13 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        /** Imagens dos botões já lidas (são poucas e pequenas). */
+        /** Mantido para o AppEngine; as imagens já não ficam em memória. */
+        fun clearControlCache() {}
+
+        /** Estilos personalizados nos widgets (desligado, ver styleControls). */
+        private const val STYLED_WIDGET_CONTROLS = false
+
         /** Abaixo desta largura (dp) os widgets 3 colunas passam ao layout compacto. */
         private const val COMPACT_MAX_WIDTH_DP = 240
 

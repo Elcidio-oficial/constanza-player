@@ -121,50 +121,61 @@ class _LyricsViewMode extends StatelessWidget {
                 ],
                 stops: [0, 0.07, 0.9, 1],
               ).createShader(r),
-          // ListView com children explícitos (não-lazy) — garante que todos
-          // os GlobalKeys tenham context para o Scrollable.ensureVisible.
-          child: ListView(
-            controller: scroll,
-            physics: const BouncingScrollPhysics(),
-            padding: EdgeInsets.only(
-              top: centerPad,
-              bottom: centerPad,
-              left: horizontalPadding,
-              right: horizontalPadding,
-            ),
-            children: [
-              if (intro != null) intro,
-              for (int i = 0; i < lines.length; i++) ...[
-                GestureDetector(
-                  key: keyFor(i),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: lines[i].isSynced ? () => onSeek(lines[i].timestamp) : null,
-                  onLongPress: () {
-                    HapticFeedback.mediumImpact();
-                    onLongPress(i);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: LyricLineFx(
-                      text: lines[i].text,
-                      offset: currentIndex >= 0 ? i - currentIndex : null,
-                      style: style,
-                      baseColor: colors.onSurface,
-                      focusColor: focusColor,
-                      fontSize: baseFontSize,
-                      textAlign: textAlign,
-                      clock: i == currentIndex ? clock : null,
-                      progressOf: progressOf,
-                      pulseOf: pulseOf,
-                    ),
-                  ),
+              // Lista preguiçosa: só as linhas à vista (mais uma margem) existem.
+              // Antes todas eram construídas — e, com Foco, desfocadas — a cada
+              // troca de linha, o que travava letras longas. As linhas fora da
+              // margem não têm context; _scrollToLine aproxima-se por saltos.
+              child: ListView.builder(
+                controller: scroll,
+                physics: const BouncingScrollPhysics(),
+                // Margem de uma tela: a próxima linha já existe quando chega a vez
+                // dela, e o centrar é suave em vez de aos saltos.
+                cacheExtent: constraints.maxHeight,
+                padding: EdgeInsets.only(
+                  top: centerPad,
+                  bottom: centerPad,
+                  left: horizontalPadding,
+                  right: horizontalPadding,
                 ),
-                // Só a pausa logo a seguir à linha cantada pode estar ativa;
-                // as outras nem são construídas.
-                if (i == currentIndex) ?_gapAfter(i),
-              ],
-            ],
-          ),
+                itemCount: lines.length + (intro != null ? 1 : 0),
+                itemBuilder: (context, item) {
+                  if (intro != null && item == 0) return intro;
+                  final i = intro != null ? item - 1 : item;
+                  final line = GestureDetector(
+                    key: keyFor(i),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: lines[i].isSynced
+                        ? () => onSeek(lines[i].timestamp)
+                        : null,
+                    onLongPress: () {
+                      HapticFeedback.mediumImpact();
+                      onLongPress(i);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: LyricLineFx(
+                        text: lines[i].text,
+                        offset: currentIndex >= 0 ? i - currentIndex : null,
+                        style: style,
+                        baseColor: colors.onSurface,
+                        focusColor: focusColor,
+                        fontSize: baseFontSize,
+                        textAlign: textAlign,
+                        clock: i == currentIndex ? clock : null,
+                        progressOf: progressOf,
+                        pulseOf: pulseOf,
+                      ),
+                    ),
+                  );
+                  // Só a pausa logo a seguir à linha cantada pode estar ativa.
+                  final gap = i == currentIndex ? _gapAfter(i) : null;
+                  if (gap == null) return line;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [line, gap],
+                  );
+                },
+              ),
             ),
           ),
         );

@@ -17,24 +17,18 @@ void main() {
 
     test('rejeita outra música do mesmo artista', () {
       expect(
-        BpmKeyFetchService.isSameTrack(
-          'Loucos',
+        BpmKeyFetchService.isSameTrack('Loucos', 'Matias Damásio', 'Porquê', [
           'Matias Damásio',
-          'Porquê',
-          ['Matias Damásio'],
-        ),
+        ]),
         isFalse,
       );
     });
 
     test('rejeita o mesmo título de outro artista', () {
       expect(
-        BpmKeyFetchService.isSameTrack(
-          'Hello',
-          'Artista Local',
-          'Hello',
-          ['Adele'],
-        ),
+        BpmKeyFetchService.isSameTrack('Hello', 'Artista Local', 'Hello', [
+          'Adele',
+        ]),
         isFalse,
       );
     });

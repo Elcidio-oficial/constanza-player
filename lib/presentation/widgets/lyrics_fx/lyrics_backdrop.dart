@@ -143,7 +143,12 @@ class _LyricsBackdropViewState extends State<LyricsBackdropView>
       shaderCallback: (r) => const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Colors.transparent, Colors.black, Colors.black, Colors.transparent],
+        colors: [
+          Colors.transparent,
+          Colors.black,
+          Colors.black,
+          Colors.transparent,
+        ],
         stops: [0, 0.14, 0.8, 1],
       ).createShader(r),
       child: scene,
@@ -227,10 +232,16 @@ class _BackdropPainter extends CustomPainter {
     final ink = colors.dark ? Colors.white : colors.a;
     for (var i = 0; i < 34; i++) {
       final big = i % 7 == 0;
-      final r = s.shortestSide * (big ? 0.09 + rnd.nextDouble() * 0.07 : 0.012 + rnd.nextDouble() * 0.03);
+      final r =
+          s.shortestSide *
+          (big
+              ? 0.09 + rnd.nextDouble() * 0.07
+              : 0.012 + rnd.nextDouble() * 0.03);
       final sp = (big ? 0.025 : 0.05) + rnd.nextDouble() * 0.05;
       final y = (1.15 - ((rnd.nextDouble() + t * sp) % 1.3)) * s.height;
-      final x = rnd.nextDouble() * s.width + s.width * 0.03 * math.sin(t * (0.5 + rnd.nextDouble()) + i);
+      final x =
+          rnd.nextDouble() * s.width +
+          s.width * 0.03 * math.sin(t * (0.5 + rnd.nextDouble()) + i);
       final c = Offset(x, y);
       // Bolhas grandes "respiram" com a música.
       final rr = r * (1 + (big ? 0.12 : 0.05) * e);
@@ -297,6 +308,7 @@ class _BackdropPainter extends CustomPainter {
     }
     canvas.restore();
   }
+
   // ── 2. Lava: bolhas de cor lentas que se fundem ─────────────────
   void _lava(Canvas canvas, Size s) {
     final cols = [colors.a, colors.b, colors.c, colors.a];
@@ -304,16 +316,18 @@ class _BackdropPainter extends CustomPainter {
       final ph = k * 1.7;
       final cx = s.width * (0.5 + 0.38 * math.sin(t * 0.11 + ph));
       final cy = s.height * (0.5 + 0.4 * math.cos(t * 0.08 + ph * 1.3));
-      final r = s.shortestSide * (0.42 + 0.08 * math.sin(t * 0.3 + ph)) * (1 + 0.12 * e);
+      final r =
+          s.shortestSide *
+          (0.42 + 0.08 * math.sin(t * 0.3 + ph)) *
+          (1 + 0.12 * e);
       canvas.drawCircle(
         Offset(cx, cy),
         r,
         Paint()
-          ..shader = ui.Gradient.radial(
-            Offset(cx, cy),
-            r,
-            [_c(cols[k], 0.42), _c(cols[k], 0)],
-          ),
+          ..shader = ui.Gradient.radial(Offset(cx, cy), r, [
+            _c(cols[k], 0.42),
+            _c(cols[k], 0),
+          ]),
       );
     }
   }
@@ -325,9 +339,22 @@ class _BackdropPainter extends CustomPainter {
       final c = cols[k % 3];
       final y0 = s.height * (0.15 + k * 0.17);
       final path = Path()..moveTo(-40, y0);
-      final p1 = Offset(s.width * 0.3, y0 + s.height * 0.18 * math.sin(t * 0.25 + k));
-      final p2 = Offset(s.width * 0.7, y0 - s.height * 0.18 * math.cos(t * 0.2 + k * 0.7));
-      path.cubicTo(p1.dx, p1.dy, p2.dx, p2.dy, s.width + 40, y0 + 30 * math.sin(t * 0.3 + k));
+      final p1 = Offset(
+        s.width * 0.3,
+        y0 + s.height * 0.18 * math.sin(t * 0.25 + k),
+      );
+      final p2 = Offset(
+        s.width * 0.7,
+        y0 - s.height * 0.18 * math.cos(t * 0.2 + k * 0.7),
+      );
+      path.cubicTo(
+        p1.dx,
+        p1.dy,
+        p2.dx,
+        p2.dy,
+        s.width + 40,
+        y0 + 30 * math.sin(t * 0.3 + k),
+      );
       canvas.drawPath(
         path,
         Paint()
@@ -385,9 +412,12 @@ class _BackdropPainter extends CustomPainter {
     final w = s.width / n;
     for (var i = 0; i < n; i++) {
       final ph = i * 0.55;
-      final h = s.height *
+      final h =
+          s.height *
           (0.12 +
-              0.42 * (0.5 + 0.5 * math.sin(t * (1.1 + (i % 5) * 0.23) + ph)) * (0.4 + e));
+              0.42 *
+                  (0.5 + 0.5 * math.sin(t * (1.1 + (i % 5) * 0.23) + ph)) *
+                  (0.4 + e));
       final color = Color.lerp(colors.a, colors.b, i / n)!;
       final rect = RRect.fromRectAndRadius(
         Rect.fromLTWH(i * w + w * 0.15, s.height - h, w * 0.7, h + 20),
@@ -413,10 +443,12 @@ class _BackdropPainter extends CustomPainter {
     for (var i = 0; i < 38; i++) {
       final bx = rnd.nextDouble(), by = rnd.nextDouble();
       final sp = 0.02 + rnd.nextDouble() * 0.03;
-      pts.add(Offset(
-        ((bx + math.sin(t * sp + i) * 0.05) % 1) * s.width,
-        ((by + t * sp * 0.15) % 1) * s.height,
-      ));
+      pts.add(
+        Offset(
+          ((bx + math.sin(t * sp + i) * 0.05) % 1) * s.width,
+          ((by + t * sp * 0.15) % 1) * s.height,
+        ),
+      );
     }
     final ink = colors.dark ? Colors.white : colors.a;
     final link = Paint()..strokeWidth = 1;
@@ -432,7 +464,11 @@ class _BackdropPainter extends CustomPainter {
     }
     for (var i = 0; i < pts.length; i++) {
       final tw = 0.5 + 0.5 * math.sin(t * 2 + i * 1.3);
-      canvas.drawCircle(pts[i], 1.6 + 1.6 * tw, Paint()..color = _c(ink, 0.35 + 0.4 * tw));
+      canvas.drawCircle(
+        pts[i],
+        1.6 + 1.6 * tw,
+        Paint()..color = _c(ink, 0.35 + 0.4 * tw),
+      );
     }
   }
 
@@ -441,7 +477,10 @@ class _BackdropPainter extends CustomPainter {
     final c = Offset(s.width * 0.5, s.height * 0.45);
     final maxR = s.longestSide * 0.8;
     // Anel de fundo permanente, para nunca ficar vazio.
-    final beats = [...frame.beats, for (var k = 0; k < 3; k++) (t / 1.6).floor() * 1.6 - k * 1.6];
+    final beats = [
+      ...frame.beats,
+      for (var k = 0; k < 3; k++) (t / 1.6).floor() * 1.6 - k * 1.6,
+    ];
     for (final b in beats) {
       final age = t - b;
       if (age < 0 || age > 4) continue;
@@ -461,7 +500,10 @@ class _BackdropPainter extends CustomPainter {
       c,
       s.shortestSide * (0.18 + 0.05 * e),
       Paint()
-        ..shader = ui.Gradient.radial(c, s.shortestSide * 0.3, [_c(colors.c, 0.45), _c(colors.c, 0)]),
+        ..shader = ui.Gradient.radial(c, s.shortestSide * 0.3, [
+          _c(colors.c, 0.45),
+          _c(colors.c, 0),
+        ]),
     );
   }
 
@@ -476,24 +518,30 @@ class _BackdropPainter extends CustomPainter {
       sun,
       sr,
       Paint()
-        ..shader = ui.Gradient.linear(
-          sun.translate(0, -sr),
-          sun,
-          [_c(colors.b, 0.5), _c(colors.a, 0.35)],
-        ),
+        ..shader = ui.Gradient.linear(sun.translate(0, -sr), sun, [
+          _c(colors.b, 0.5),
+          _c(colors.a, 0.35),
+        ]),
     );
     // Faixas recortadas no sol, a subir.
     final cut = Paint()..blendMode = BlendMode.dstOut;
     for (var k = 0; k < 6; k++) {
       final y = hz - ((t * 12 + k * sr / 6) % sr);
-      canvas.drawRect(Rect.fromLTWH(0, y, s.width, 2 + k * 0.8), cut..color = Colors.black);
+      canvas.drawRect(
+        Rect.fromLTWH(0, y, s.width, 2 + k * 0.8),
+        cut..color = Colors.black,
+      );
     }
     canvas.restore();
     final line = Paint()
       ..strokeWidth = 1.2
       ..color = _c(colors.a, 0.35);
     for (var k = -12; k <= 12; k++) {
-      canvas.drawLine(Offset(s.width / 2 + k * 18, hz), Offset(s.width / 2 + k * s.width * 0.22, s.height), line);
+      canvas.drawLine(
+        Offset(s.width / 2 + k * 18, hz),
+        Offset(s.width / 2 + k * s.width * 0.22, s.height),
+        line,
+      );
     }
     for (var k = 0; k < 10; k++) {
       final p = ((k + (t * 0.5) % 1) / 10);
@@ -525,7 +573,14 @@ class _BackdropPainter extends CustomPainter {
       switch (shape) {
         case 0:
           canvas.drawRRect(
-            RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: size, height: size * 0.6), const Radius.circular(2)),
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(
+                center: Offset.zero,
+                width: size,
+                height: size * 0.6,
+              ),
+              const Radius.circular(2),
+            ),
             p,
           );
         case 1:
@@ -538,8 +593,15 @@ class _BackdropPainter extends CustomPainter {
             p,
           );
         default:
-          canvas.drawArc(Rect.fromCircle(center: Offset.zero, radius: size / 2), 0, math.pi, false,
-              p..style = PaintingStyle.stroke..strokeWidth = 3);
+          canvas.drawArc(
+            Rect.fromCircle(center: Offset.zero, radius: size / 2),
+            0,
+            math.pi,
+            false,
+            p
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 3,
+          );
       }
       canvas.restore();
     }
@@ -567,11 +629,10 @@ class _BackdropPainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..shader = ui.Gradient.linear(
-            c - Offset(r, r),
-            c + Offset(r, r),
-            [_c(col, 0.26), _c(col, 0.04)],
-          ),
+          ..shader = ui.Gradient.linear(c - Offset(r, r), c + Offset(r, r), [
+            _c(col, 0.26),
+            _c(col, 0.04),
+          ]),
       );
       canvas.drawPath(
         path,

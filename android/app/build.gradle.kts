@@ -21,6 +21,12 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    // O lint do AGP 9 crasha nos plugins (List.removeLast, Java 21) quando o
+    // Gradle corre em Java 17. A verificação não altera o APK/AAB.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     // Play Store (desde 1/11/2025): todas as .so têm de estar alinhadas a 16 KB.
     // A libaudiotags.so do pacote `audiotags` vem com 4 KB e bloqueava as
     // atualizações. No Android ela nunca é carregada: a biblioteca usa o

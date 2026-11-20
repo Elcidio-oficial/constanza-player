@@ -46,7 +46,24 @@ enum MediaBarStyle {
   dense,
 }
 
-enum NowPlayingColorStyle { degrade, gradient, artwork }
+enum NowPlayingColorStyle {
+  degrade,
+  gradient,
+  artwork,
+
+  /// Uma só cor forte da capa a cobrir todo o ecrã, sem gradiente.
+  solid,
+
+  /// Cartaz: bloco de cor da capa em cima, preto em baixo, corte seco.
+  poster,
+
+  /// "Papel": fundo creme e tinta preta; a cor da capa só no play.
+  /// (O nome antigo fica para não mudar o índice guardado.)
+  eclipse;
+
+  /// Fundos lisos que não seguem o tema da app.
+  bool get flat => this == solid || this == poster || this == eclipse;
+}
 
 enum CarModeView { player, lyrics }
 
@@ -184,6 +201,9 @@ class ThemeState {
         NowPlayingColorStyle.degrade => l10n.npColorStyleDegrade,
         NowPlayingColorStyle.gradient => l10n.npColorStyleGradient,
         NowPlayingColorStyle.artwork => l10n.npColorStyleArtwork,
+        NowPlayingColorStyle.solid => l10n.npColorStyleSolid,
+        NowPlayingColorStyle.poster => l10n.npColorStylePoster,
+        NowPlayingColorStyle.eclipse => l10n.npColorStyleEclipse,
       };
 
   /// Serializa para JSON-safe map.

@@ -18,7 +18,24 @@ class Moment {
     required this.text,
     required this.position,
     required this.savedAt,
+    this.name,
   });
+
+  /// Nome dado pelo utilizador ("O nosso casamento"); null = sem nome.
+  final String? name;
+
+  bool get hasName => name != null && name!.trim().isNotEmpty;
+
+  Moment copyWith({String? Function()? name}) => Moment(
+    id: id,
+    songId: songId,
+    title: title,
+    artist: artist,
+    text: text,
+    position: position,
+    savedAt: savedAt,
+    name: name == null ? this.name : name(),
+  );
 
   final String id;
   final String songId;
@@ -40,6 +57,7 @@ class Moment {
     'text': text,
     'ms': position?.inMilliseconds,
     'at': savedAt.millisecondsSinceEpoch,
+    if (hasName) 'name': name!.trim(),
   };
 
   factory Moment.fromJson(Map<String, dynamic> j) => Moment(
@@ -50,6 +68,7 @@ class Moment {
     text: j['text'] as String? ?? '',
     position: j['ms'] == null ? null : Duration(milliseconds: j['ms'] as int),
     savedAt: DateTime.fromMillisecondsSinceEpoch(j['at'] as int? ?? 0),
+    name: j['name'] as String?,
   );
 }
 
@@ -94,8 +113,14 @@ class MomentsNotifier extends StateNotifier<List<Moment>> {
     final existing = find(song.id, text);
     if (existing != null) return existing;
     final now = DateTime.now();
+    // O relógio pode ter resolução grosseira: dois momentos seguidos
+    // ficavam com o mesmo id (e apagar um apagava os dois).
+    var id = '${song.id}_${now.microsecondsSinceEpoch}';
+    for (var n = 1; state.any((x) => x.id == id); n++) {
+      id = '${song.id}_${now.microsecondsSinceEpoch}_$n';
+    }
     final m = Moment(
-      id: '${song.id}_${now.microsecondsSinceEpoch}',
+      id: id,
       songId: song.id,
       title: song.title,
       artist: song.artist,
@@ -112,6 +137,47 @@ class MomentsNotifier extends StateNotifier<List<Moment>> {
     state = state.where((m) => m.id != id).toList();
     _persist();
   }
+
+  /// Dá (ou tira, com texto vazio) um nome ao momento.
+  void rename(String id, String name) {
+    final n = name.trim();
+    state = [
+      for (final m in state)
+        m.id == id ? m.copyWith(name: () => n.isEmpty ? null : n) : m,
+    ];
+    _persist();
+  }
+
+  /// Apaga vários de uma vez; devolve-os com o índice original (desfazer).
+  List<(Moment, int)> removeAll(Set<String> ids) {
+    final removed = <(Moment, int)>[
+      for (final (i, m) in state.indexed)
+        if (ids.contains(m.id)) (m, i),
+    ];
+    state = state.where((m) => !ids.contains(m.id)).toList();
+    _persist();
+    return removed;
+  }
+
+  /// Repõe vários momentos apagados nas posições originais.
+  void restoreAll(List<(Moment, int)> items) {
+    final list = [...state];
+    for (final (m, i) in items) {
+      if (list.any((x) => x.id == m.id)) continue;
+      list.insert(i.clamp(0, list.length), m);
+    }
+    state = list;
+    _persist();
+  }
+
+  /// Substitui tudo (restauro de backup).
+  void replaceAll(List<Moment> items) {
+    state = items;
+    _persist();
+  }
+
+  /// Relê do armazenamento (depois de restaurar um backup).
+  void reload() => state = _load();
 
   /// Repõe um momento apagado (desfazer), na posição original.
   void restore(Moment m, int index) {

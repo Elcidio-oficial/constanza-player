@@ -317,6 +317,51 @@ class _MainControls extends ConsumerWidget {
     final notifier = ref.read(playerProvider.notifier);
     final btnSize = compact ? 60.0 : 68.0;
     final playSize = compact ? 80.0 : 90.0;
+    final style = ref.watch(controlStyleProvider);
+    if (style != ControlStyle.classic) {
+      final cc = ControlColors.of(
+        accent,
+        Theme.of(context).colorScheme.onSurface,
+      );
+      final l10n = AppLocalizations.of(context);
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Opacity(
+            opacity: player.hasPrevious ? 1 : 0.35,
+            child: StyledControlButton(
+              style: style,
+              glyph: ControlGlyph.previous,
+              colors: cc,
+              size: btnSize,
+              onTap: player.hasPrevious ? notifier.previous : null,
+              semanticLabel: l10n.controlPrevious,
+            ),
+          ),
+          const SizedBox(width: 20),
+          StyledControlButton(
+            style: style,
+            glyph: player.isPlaying ? ControlGlyph.pause : ControlGlyph.play,
+            colors: cc,
+            size: playSize,
+            onTap: notifier.togglePlayPause,
+            semanticLabel: l10n.controlPlayPause,
+          ),
+          const SizedBox(width: 20),
+          Opacity(
+            opacity: player.hasNext ? 1 : 0.35,
+            child: StyledControlButton(
+              style: style,
+              glyph: ControlGlyph.next,
+              colors: cc,
+              size: btnSize,
+              onTap: player.hasNext ? notifier.next : null,
+              semanticLabel: l10n.controlNext,
+            ),
+          ),
+        ],
+      );
+    }
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,

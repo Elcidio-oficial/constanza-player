@@ -60,6 +60,12 @@ class LyricsService {
     await _prefs?.remove('$_prefix$songId');
   }
 
+  /// IDs de todas as músicas com letra guardada (para o backup).
+  static List<String> allSongIds() => [
+    for (final k in _prefs?.getKeys() ?? const <String>{})
+      if (k.startsWith(_prefix)) k.substring(_prefix.length),
+  ];
+
   // ── Ajuste de sincronização (por música) ────────────────────
   // Positivo = a letra aparece mais cedo; negativo = mais tarde.
 
@@ -80,7 +86,10 @@ class LyricsService {
 
   static final _tagRegex = RegExp(r'\[(\d+):(\d+)(?:[.:](\d+))?\]');
   static final _wordTagRegex = RegExp(r'<\d+:\d+(?:[.:]\d+)?>');
-  static final _offsetRegex = RegExp(r'^\[offset:\s*([+-]?\d+)\s*\]$', caseSensitive: false);
+  static final _offsetRegex = RegExp(
+    r'^\[offset:\s*([+-]?\d+)\s*\]$',
+    caseSensitive: false,
+  );
   static final _metaRegex = RegExp(r'^\[[a-zA-Z#]+:.*\]$');
 
   /// Parseia texto no formato LRC e retorna lista de [LyricLine].
@@ -118,7 +127,10 @@ class LyricsService {
       }
 
       if (stamps.isNotEmpty) {
-        final text = rest.replaceAll(_wordTagRegex, '').replaceAll(RegExp(r'\s{2,}'), ' ').trim();
+        final text = rest
+            .replaceAll(_wordTagRegex, '')
+            .replaceAll(RegExp(r'\s{2,}'), ' ')
+            .trim();
         if (text.isEmpty) continue;
         for (final ms in stamps) {
           lines.add(

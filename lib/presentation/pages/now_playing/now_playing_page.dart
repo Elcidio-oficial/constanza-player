@@ -3,6 +3,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:constanza_player/services/lyrics_service.dart';
+import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
+import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
+import 'package:constanza_player/presentation/providers/control_style_provider.dart';
+import 'package:constanza_player/presentation/providers/ab_repeat_provider.dart';
 import 'package:constanza_player/core/theme/color_scheme_x.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart' show ScrollDirection;
@@ -184,7 +188,50 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage>
 
     // Segue o tema do app: no claro o fundo colorido recebe um véu claro
     // (ver _LightWash) e o conteúdo usa o esquema claro (texto escuro).
-    final colors = baseColors;
+    // Cor plena / cartaz / papel: fundo liso que não segue o tema; a tinta
+    // (texto e ícones) é escolhida pelo contraste com esse fundo.
+    final flat = themeState.nowPlayingColorStyle.flat
+        ? _FlatPalette.of(themeState.nowPlayingColorStyle, _rawVibrant)
+        : null;
+    // Esquema completo (não só surface/onSurface): menus, folhas e chips
+    // abertos a partir daqui herdam-no, e com só duas cores trocadas ficava
+    // texto branco sobre folha branca.
+    final colors = flat == null
+        ? baseColors
+        : ColorScheme.fromSeed(
+            seedColor: flat.accent == flat.ink ? flat.ground : flat.accent,
+            brightness: flat.darkInk ? Brightness.light : Brightness.dark,
+          ).copyWith(
+            primary: flat.accent,
+            surface: flat.ground,
+            onSurface: flat.ink,
+            onSurfaceVariant: flat.ink.withValues(alpha: 0.8),
+          );
+    final npTheme = flat == null
+        ? baseTheme.copyWith(colorScheme: colors)
+        : baseTheme.copyWith(
+            colorScheme: colors,
+            brightness: colors.brightness,
+            bottomSheetTheme: baseTheme.bottomSheetTheme.copyWith(
+              backgroundColor: colors.surfaceContainer,
+              modalBackgroundColor: colors.surfaceContainer,
+            ),
+            dialogTheme: baseTheme.dialogTheme.copyWith(
+              backgroundColor: colors.surfaceContainer,
+            ),
+            popupMenuTheme: baseTheme.popupMenuTheme.copyWith(
+              color: colors.surfaceContainerHigh,
+            ),
+            listTileTheme: baseTheme.listTileTheme.copyWith(
+              iconColor: colors.onSurfaceVariant,
+              textColor: colors.onSurface,
+            ),
+            iconTheme: baseTheme.iconTheme.copyWith(color: colors.onSurface),
+            textTheme: baseTheme.textTheme.apply(
+              bodyColor: colors.onSurface,
+              displayColor: colors.onSurface,
+            ),
+          );
     final isLight = colors.brightness == Brightness.light;
     // Cor de base do fundo e destino dos gradientes: quase preto no escuro,
     // superfície clara no claro.
@@ -228,7 +275,7 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage>
             : Brightness.light,
       ),
       child: Theme(
-        data: baseTheme.copyWith(colorScheme: colors),
+        data: npTheme,
         child: Scaffold(
           extendBodyBehindAppBar: true,
           extendBody: true,
@@ -294,6 +341,11 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage>
                     // For gradient mode: blended accents
                     final cMix12 = Color.lerp(c1, c2, 0.5)!;
                     final cMix13 = Color.lerp(c1, c3, 0.5)!;
+
+                    // Modos novos de cor lisa — sem gradientes nem vinheta.
+                    if (flat != null) {
+                      return _FlatColorBg(style: colorStyle, palette: flat);
+                    }
 
                     return Stack(
                       fit: StackFit.expand,
@@ -457,13 +509,113 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage>
                 ),
               ),
               // Modo claro: véu claro sobre o fundo colorido → tons pastel da capa.
-              if (isLight) const _LightWash(),
+              if (isLight && flat == null) const _LightWash(),
               _NowPlayingContent(rawVibrant: _rawVibrant),
             ],
           ),
         ),
       ),
     );
+  }
+}
+
+// ============================================================
+// FUNDOS LISOS — cor plena, cartaz, papel
+// ============================================================
+
+/// Cores de um fundo liso: o chão, a tinta do texto e o destaque dos
+/// controlos. Calculado a partir da cor viva da capa.
+@immutable
+class _FlatPalette {
+  const _FlatPalette({
+    required this.ground,
+    required this.ink,
+    required this.accent,
+    this.band,
+  });
+
+  /// Cor principal do fundo.
+  final Color ground;
+
+  /// Segunda faixa (só no Cartaz).
+  final Color? band;
+
+  /// Texto e ícones.
+  final Color ink;
+
+  /// Botão de play e progresso.
+  final Color accent;
+
+  bool get darkInk => ink.computeLuminance() < 0.5;
+
+  static const _kNoColor = Color(0xFF1A1A2E);
+  static const _black = Color(0xFF0D0D0D);
+  static const _paper = Color(0xFFF1ECE2);
+  static const _inkBlack = Color(0xFF141414);
+
+  /// Tinta com mais contraste: preto ou branco.
+  static Color _inkOn(Color c) =>
+      c.computeLuminance() > 0.30 ? _inkBlack : Colors.white;
+
+  /// A cor da capa empurrada para viva: muito saturada, luz média.
+  static Color _vivid(Color c, {double light = 0.50}) {
+    final hsl = HSLColor.fromColor(c);
+    if (hsl.saturation < 0.10) return hsl.withLightness(0.24).toColor();
+    return hsl
+        .withSaturation((hsl.saturation * 1.5).clamp(0.78, 1.0))
+        .withLightness(light)
+        .toColor();
+  }
+
+  static _FlatPalette of(NowPlayingColorStyle style, Color vibrant) {
+    final base = vibrant == _kNoColor ? const Color(0xFFB0303A) : vibrant;
+    switch (style) {
+      case NowPlayingColorStyle.solid:
+        // Uma cor só, bem forte, de ponta a ponta.
+        final g = _vivid(base);
+        final ink = _inkOn(g);
+        return _FlatPalette(ground: g, ink: ink, accent: ink);
+      case NowPlayingColorStyle.poster:
+        // Bloco de cor em cima, preto em baixo, corte seco.
+        final g = _vivid(base, light: 0.46);
+        return _FlatPalette(
+          ground: g,
+          band: _black,
+          ink: Colors.white,
+          accent: g.computeLuminance() > 0.06 ? g : Colors.white,
+        );
+      default:
+        // Papel: fundo creme, tinta preta; a cor da capa só no play.
+        final hsl = HSLColor.fromColor(base);
+        final accent = hsl.saturation < 0.10
+            ? _inkBlack
+            : hsl
+                  .withSaturation(hsl.saturation.clamp(0.55, 0.9))
+                  .withLightness(0.36)
+                  .toColor();
+        return _FlatPalette(ground: _paper, ink: _inkBlack, accent: accent);
+    }
+  }
+}
+
+class _FlatColorBg extends StatelessWidget {
+  const _FlatColorBg({required this.style, required this.palette});
+
+  final NowPlayingColorStyle style;
+  final _FlatPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    if (style == NowPlayingColorStyle.poster) {
+      // O bloco de cor acaba logo abaixo da capa; o resto é preto.
+      return Column(
+        children: [
+          Expanded(flex: 48, child: ColoredBox(color: palette.ground)),
+          Expanded(flex: 52, child: ColoredBox(color: palette.band!)),
+        ],
+      );
+    }
+    return ColoredBox(color: palette.ground);
   }
 }
 
@@ -516,7 +668,7 @@ class _NowPlayingContent extends ConsumerWidget {
 
     // Compute accent color from rawVibrant for controls
     final bool hasVibrant = rawVibrant != const Color(0xFF1A1A2E);
-    final Color accentColor;
+    Color accentColor;
     if (hasVibrant) {
       final hsl = HSLColor.fromColor(rawVibrant);
       // Capas neutras (branco/cinza) mantêm o tom neutro; forçar saturação
@@ -538,6 +690,14 @@ class _NowPlayingContent extends ConsumerWidget {
           .toColor();
     } else {
       accentColor = colors.primary;
+    }
+    // Fundo da própria cor da capa: os controlos ficam brancos, senão o
+    // botão de play desaparecia no fundo.
+    if (themeState.nowPlayingColorStyle.flat) {
+      accentColor = _FlatPalette.of(
+        themeState.nowPlayingColorStyle,
+        rawVibrant,
+      ).accent;
     }
 
     final overlayGradient = LinearGradient(
@@ -756,5 +916,10 @@ class _LightWash extends StatelessWidget {
 
 /// Abre a tela de letras de [song] (usado pelo widget Letra / deeplink).
 void openLyricsPage(BuildContext context, Song song) {
-  Navigator.of(context).push(AppPageRoute(page: _LyricsPage(song: song)));
+  Navigator.of(context).push(AppPageRoute(page: _lyricsWithTutorial(song)));
 }
+
+Widget _lyricsWithTutorial(Song song) => TutorialTrigger(
+  module: TutorialModule.lyrics,
+  child: _LyricsPage(song: song),
+);

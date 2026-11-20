@@ -45,16 +45,36 @@ const kEqPresets = [
     name: 'Clássico',
     bands: [5, 4, 3, 2, -1, -1, 0, 2, 3, 4],
   ),
-  EqPreset(id: 'hiphop', name: 'Hip Hop', bands: [6, 5, 3, 1, -1, -1, 1, 1, 2, 3]),
+  EqPreset(
+    id: 'hiphop',
+    name: 'Hip Hop',
+    bands: [6, 5, 3, 1, -1, -1, 1, 1, 2, 3],
+  ),
   EqPreset(
     id: 'electronic',
     name: 'Eletrônica',
     bands: [6, 5, 2, 0, -2, 1, 0, 2, 4, 5],
   ),
-  EqPreset(id: 'acoustic', name: 'Acústico', bands: [4, 4, 3, 1, 2, 1, 3, 3, 3, 2]),
-  EqPreset(id: 'vocal', name: 'Vocal', bands: [-2, -2, -1, 1, 3, 4, 4, 2, 0, -1]),
-  EqPreset(id: 'loudness', name: 'Loudness', bands: [5, 4, 1, 0, -1, 0, -1, 1, 4, 4]),
-  EqPreset(id: 'bass_boost', name: 'Bass+', bands: [7, 6, 4, 2, 0, 0, 0, 0, 0, 0]),
+  EqPreset(
+    id: 'acoustic',
+    name: 'Acústico',
+    bands: [4, 4, 3, 1, 2, 1, 3, 3, 3, 2],
+  ),
+  EqPreset(
+    id: 'vocal',
+    name: 'Vocal',
+    bands: [-2, -2, -1, 1, 3, 4, 4, 2, 0, -1],
+  ),
+  EqPreset(
+    id: 'loudness',
+    name: 'Loudness',
+    bands: [5, 4, 1, 0, -1, 0, -1, 1, 4, 4],
+  ),
+  EqPreset(
+    id: 'bass_boost',
+    name: 'Bass+',
+    bands: [7, 6, 4, 2, 0, 0, 0, 0, 0, 0],
+  ),
   EqPreset(
     id: 'treble_boost',
     name: 'Agudos+',
@@ -68,7 +88,18 @@ List<double> _upgradeBands(List<double> b) {
   if (b.length == kEqBandCount) return b;
   if (b.length != 5) return List.of(_kFlat);
   double mid(int i, int j) => (b[i] + b[j]) / 2;
-  return [b[0], b[0], mid(0, 1), b[1], mid(1, 2), b[2], mid(2, 3), b[3], mid(3, 4), b[4]];
+  return [
+    b[0],
+    b[0],
+    mid(0, 1),
+    b[1],
+    mid(1, 2),
+    b[2],
+    mid(2, 3),
+    b[3],
+    mid(3, 4),
+    b[4],
+  ];
 }
 
 // ============================================================
@@ -200,7 +231,8 @@ class AudioSettingsState {
       bassBoost: (json['bassBoost'] as num?)?.toDouble() ?? 0.0,
       virtualizer: (json['virtualizer'] as num?)?.toDouble() ?? 0.0,
       preamp: (json['preamp'] as num?)?.toDouble() ?? 0.0,
-      spatial: SpatialMode.values.asNameMap()[json['spatial']] ?? SpatialMode.off,
+      spatial:
+          SpatialMode.values.asNameMap()[json['spatial']] ?? SpatialMode.off,
       spatialIntensity: (json['spatialIntensity'] as num?)?.toDouble() ?? 6.0,
       rotationSeconds: (json['rotationSeconds'] as num?)?.toDouble() ?? 8.0,
       crossfadeDuration: json['crossfadeDuration'] as int? ?? 0,

@@ -1,0 +1,503 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+/// Estilos dos botões de reprodução (anterior, play/pausa, seguinte).
+///
+/// A ordem é guardada como índice (preferências e widgets): acrescentar
+/// sempre no fim, nunca reordenar.
+enum ControlStyle {
+  classic,
+  outline,
+  solid,
+  squircle,
+  capsule,
+  vinyl,
+  hifi,
+  ring,
+  pixel,
+  sketch,
+}
+
+enum ControlGlyph { play, pause, previous, next }
+
+/// Cores com que um estilo é desenhado.
+@immutable
+class ControlColors {
+  const ControlColors({
+    required this.accent,
+    required this.onAccent,
+    required this.ink,
+  });
+
+  /// Cor de destaque (botão principal).
+  final Color accent;
+
+  /// Ícone sobre a cor de destaque.
+  final Color onAccent;
+
+  /// Ícones e traços sobre o fundo (anterior/seguinte, contornos).
+  final Color ink;
+
+  static ControlColors of(Color accent, Color ink) => ControlColors(
+    accent: accent,
+    // 0.179 = ponto em que preto e branco têm o mesmo contraste WCAG.
+    onAccent: accent.computeLuminance() > 0.179 ? Colors.black : Colors.white,
+    ink: ink,
+  );
+}
+
+/// Desenha um botão de controlo num estilo. Uma única fonte para a app e
+/// para as imagens enviadas aos widgets do ecrã inicial.
+class ControlPainter extends CustomPainter {
+  const ControlPainter({
+    required this.style,
+    required this.glyph,
+    required this.colors,
+  });
+
+  final ControlStyle style;
+  final ControlGlyph glyph;
+  final ControlColors colors;
+
+  bool get _main => glyph == ControlGlyph.play || glyph == ControlGlyph.pause;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final c = size.center(Offset.zero);
+    canvas.save();
+    canvas.translate(c.dx - s / 2, c.dy - s / 2);
+    switch (style) {
+      case ControlStyle.classic:
+        _classic(canvas, s);
+      case ControlStyle.outline:
+        _outline(canvas, s);
+      case ControlStyle.solid:
+        _solid(canvas, s);
+      case ControlStyle.squircle:
+        _squircle(canvas, s);
+      case ControlStyle.capsule:
+        _capsule(canvas, s);
+      case ControlStyle.vinyl:
+        _vinyl(canvas, s);
+      case ControlStyle.hifi:
+        _hifi(canvas, s);
+      case ControlStyle.ring:
+        _ring(canvas, s);
+      case ControlStyle.pixel:
+        _pixel(canvas, s);
+      case ControlStyle.sketch:
+        _sketch(canvas, s);
+    }
+    canvas.restore();
+  }
+
+  // ── Glifos ──────────────────────────────────────────────────────
+
+  /// Caminho do glifo dentro de um quadrado de lado [g] centrado em [c].
+  static Path glyphPath(ControlGlyph glyph, Offset c, double g) {
+    final h = g / 2;
+    switch (glyph) {
+      case ControlGlyph.play:
+        // Ligeiramente à direita: o centro ótico de um triângulo.
+        final x = c.dx + g * 0.06;
+        return Path()
+          ..moveTo(x - h * 0.78, c.dy - h)
+          ..lineTo(x + h * 0.95, c.dy)
+          ..lineTo(x - h * 0.78, c.dy + h)
+          ..close();
+      case ControlGlyph.pause:
+        final w = g * 0.26;
+        return Path()
+          ..addRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(c.dx - h * 0.78, c.dy - h, w, g),
+              Radius.circular(w * 0.3),
+            ),
+          )
+          ..addRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(c.dx + h * 0.78 - w, c.dy - h, w, g),
+              Radius.circular(w * 0.3),
+            ),
+          );
+      case ControlGlyph.next:
+      case ControlGlyph.previous:
+        final dir = glyph == ControlGlyph.next ? 1.0 : -1.0;
+        final bar = g * 0.16;
+        final p = Path()
+          ..moveTo(c.dx - dir * h * 0.85, c.dy - h * 0.85)
+          ..lineTo(c.dx + dir * h * 0.45, c.dy)
+          ..lineTo(c.dx - dir * h * 0.85, c.dy + h * 0.85)
+          ..close();
+        final bx = dir > 0 ? c.dx + h * 0.55 : c.dx - h * 0.55 - bar;
+        p.addRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(bx, c.dy - h * 0.85, bar, g * 0.85),
+            Radius.circular(bar * 0.4),
+          ),
+        );
+        return p;
+    }
+  }
+
+  void _fillGlyph(Canvas cv, Offset c, double g, Color color) {
+    cv.drawPath(
+      glyphPath(glyph, c, g),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+    // Traço da mesma cor arredonda as pontas dos triângulos.
+    cv.drawPath(
+      glyphPath(glyph, c, g),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = g * 0.08
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  void _strokeGlyph(Canvas cv, Offset c, double g, Color color, double w) {
+    cv.drawPath(
+      glyphPath(glyph, c, g),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  // ── Estilos ─────────────────────────────────────────────────────
+
+  /// Círculo de destaque no principal; laterais só com o glifo.
+  void _classic(Canvas cv, double s) {
+    final c = Offset(s / 2, s / 2);
+    if (_main) {
+      cv.drawCircle(c, s * 0.48, Paint()..color = colors.accent);
+      _fillGlyph(cv, c, s * 0.36, colors.onAccent);
+    } else {
+      _fillGlyph(cv, c, s * 0.42, colors.ink);
+    }
+  }
+
+  /// Só linhas finas — o botão é um anel, o glifo é desenhado a traço.
+  void _outline(Canvas cv, double s) {
+    final c = Offset(s / 2, s / 2);
+    final w = s * 0.035;
+    if (_main) {
+      cv.drawCircle(
+        c,
+        s * 0.47,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w
+          ..color = colors.ink,
+      );
+    }
+    _strokeGlyph(cv, c, s * (_main ? 0.34 : 0.4), colors.ink, w);
+  }
+
+  /// Todos em círculo cheio: principal na cor de destaque, laterais suaves.
+  void _solid(Canvas cv, double s) {
+    final c = Offset(s / 2, s / 2);
+    if (_main) {
+      cv.drawCircle(c, s * 0.48, Paint()..color = colors.accent);
+      _fillGlyph(cv, c, s * 0.36, colors.onAccent);
+    } else {
+      cv.drawCircle(
+        c,
+        s * 0.42,
+        Paint()..color = colors.ink.withValues(alpha: 0.12),
+      );
+      _fillGlyph(cv, c, s * 0.3, colors.ink);
+    }
+  }
+
+  /// Quadrados de cantos contínuos, como um ícone de app.
+  void _squircle(Canvas cv, double s) {
+    final c = Offset(s / 2, s / 2);
+    final side = _main ? s * 0.92 : s * 0.72;
+    final r = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: c, width: side, height: side),
+      Radius.circular(side * 0.32),
+    );
+    if (_main) {
+      cv.drawRRect(r, Paint()..color = colors.accent);
+      _fillGlyph(cv, c, s * 0.34, colors.onAccent);
+    } else {
+      cv.drawRRect(
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = s * 0.03
+          ..color = colors.ink.withValues(alpha: 0.35),
+      );
+      _fillGlyph(cv, c, s * 0.3, colors.ink);
+    }
+  }
+
+  /// Cápsula horizontal no principal; laterais em cápsulas estreitas.
+  void _capsule(Canvas cv, double s) {
+    final c = Offset(s / 2, s / 2);
+    final w = s * (_main ? 0.98 : 0.8);
+    final h = s * (_main ? 0.62 : 0.5);
+    final r = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: c, width: w, height: h),
+      Radius.circular(h / 2),
+    );
+    if (_main) {
+      cv.drawRRect(r, Paint()..color = colors.accent);
+      _fillGlyph(cv, c, h * 0.5, colors.onAccent);
+    } else {
+      cv.drawRRect(r, Paint()..color = colors.ink.withValues(alpha: 0.1));
+      _fillGlyph(cv, c, h * 0.5, colors.ink);
+    }
+  }
+
+  /// O principal é um disco de vinil com o selo na cor de destaque;
+  /// laterais são setas duplas, como num leitor de cassetes.
+  void _vinyl(Canvas cv, double s) {
+    final c = Offset(s / 2, s / 2);
+    if (_main) {
+      final r = s * 0.48;
+      cv.drawCircle(c, r, Paint()..color = const Color(0xFF141414));
+      final groove = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.6, s * 0.006);
+      for (var rr = r * 0.48; rr < r * 0.96; rr += s * 0.028) {
+        groove.color = Colors.white.withValues(alpha: 0.09);
+        cv.drawCircle(c, rr, groove);
+      }
+      cv.drawArc(
+        Rect.fromCircle(center: c, radius: r * 0.82),
+        -2.4,
+        0.9,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = r * 0.22
+          ..color = Colors.white.withValues(alpha: 0.07),
+      );
+      cv.drawCircle(c, r * 0.44, Paint()..color = colors.accent);
+      _fillGlyph(cv, c, r * 0.36, colors.onAccent);
+    } else {
+      final g = s * 0.22;
+      final dir = glyph == ControlGlyph.next ? 1.0 : -1.0;
+      for (final dx in [-g * 0.42, g * 0.42]) {
+        final p = Path()
+          ..moveTo(s / 2 + dx - dir * g * 0.45, s / 2 - g * 0.6)
+          ..lineTo(s / 2 + dx + dir * g * 0.45, s / 2)
+          ..lineTo(s / 2 + dx - dir * g * 0.45, s / 2 + g * 0.6)
+          ..close();
+        cv.drawPath(
+          p,
+          Paint()
+            ..color = colors.ink
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = s * 0.045
+            ..strokeJoin = StrokeJoin.round,
+        );
+      }
+    }
+  }
+
+  /// "Bloco": quadrado de contorno grosso com sombra dura deslocada,
+  /// como um cartaz impresso. Laterais só com o contorno.
+  void _hifi(Canvas cv, double s) {
+    final c = Offset(s / 2, s / 2);
+    final stroke = s * 0.04;
+    if (_main) {
+      final side = s * 0.78;
+      final off = s * 0.07;
+      final rect = Rect.fromCenter(
+        center: c - Offset(off / 2, off / 2),
+        width: side,
+        height: side,
+      );
+      final rr = RRect.fromRectAndRadius(rect, Radius.circular(s * 0.06));
+      // Sombra dura (sem desfoque) na cor da tinta.
+      cv.drawRRect(rr.shift(Offset(off, off)), Paint()..color = colors.ink);
+      cv.drawRRect(rr, Paint()..color = colors.accent);
+      cv.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..color = colors.ink,
+      );
+      _fillGlyph(cv, rect.center, s * 0.3, colors.onAccent);
+    } else {
+      final side = s * 0.64;
+      final rr = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: c, width: side, height: side),
+        Radius.circular(s * 0.05),
+      );
+      cv.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke * 0.8
+          ..color = colors.ink,
+      );
+      _fillGlyph(cv, c, s * 0.26, colors.ink);
+    }
+  }
+
+  /// Anel grosso aberto em cima, como o marcador de um mostrador.
+  void _ring(Canvas cv, double s) {
+    final c = Offset(s / 2, s / 2);
+    final w = s * (_main ? 0.08 : 0.045);
+    final r = s * (_main ? 0.44 : 0.36);
+    cv.drawArc(
+      Rect.fromCircle(center: c, radius: r),
+      -math.pi / 2 + 0.35,
+      2 * math.pi - 0.7,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w
+        ..strokeCap = StrokeCap.round
+        ..color = _main ? colors.accent : colors.ink.withValues(alpha: 0.4),
+    );
+    if (_main) {
+      cv.drawCircle(
+        Offset(c.dx, c.dy - r),
+        w * 0.55,
+        Paint()..color = colors.accent,
+      );
+    }
+    _fillGlyph(
+      cv,
+      c,
+      s * (_main ? 0.3 : 0.26),
+      _main ? colors.accent : colors.ink,
+    );
+  }
+
+  /// "Folha": cantos opostos muito arredondados e os outros dois quase
+  /// retos — forma orgânica, inclinada na direção do movimento.
+  void _pixel(Canvas cv, double s) {
+    final c = Offset(s / 2, s / 2);
+    final side = s * (_main ? 0.9 : 0.66);
+    final rect = Rect.fromCenter(center: c, width: side, height: side);
+    final big = Radius.circular(side * 0.5);
+    final small = Radius.circular(side * 0.12);
+    // "Anterior" espelha a folha: aponta para trás.
+    final back = glyph == ControlGlyph.previous;
+    final rr = RRect.fromRectAndCorners(
+      rect,
+      topLeft: back ? small : big,
+      topRight: back ? big : small,
+      bottomLeft: back ? big : small,
+      bottomRight: back ? small : big,
+    );
+    if (_main) {
+      cv.drawRRect(rr, Paint()..color = colors.accent);
+      _fillGlyph(cv, c, s * 0.32, colors.onAccent);
+    } else {
+      cv.drawRRect(rr, Paint()..color = colors.ink.withValues(alpha: 0.1));
+      _fillGlyph(cv, c, s * 0.26, colors.ink);
+    }
+  }
+
+  /// "Mostrador": como o aro de um relógio — marcas finas à volta, as das
+  /// horas na cor de destaque; o centro cheio no botão principal.
+  void _sketch(Canvas cv, double s) {
+    final c = Offset(s / 2, s / 2);
+    final outer = s * (_main ? 0.49 : 0.42);
+    final ticks = _main ? 48 : 24;
+    final tick = Paint()..strokeCap = StrokeCap.round;
+    for (var i = 0; i < ticks; i++) {
+      final a = i / ticks * 2 * math.pi - math.pi / 2;
+      final hour = i % (ticks ~/ 12) == 0;
+      final len = s * (hour ? 0.07 : 0.035);
+      tick
+        ..strokeWidth = s * (hour ? 0.022 : 0.011)
+        ..color = hour && _main
+            ? colors.accent
+            : colors.ink.withValues(alpha: hour ? 0.7 : 0.35);
+      final dir = Offset(math.cos(a), math.sin(a));
+      cv.drawLine(c + dir * (outer - len), c + dir * outer, tick);
+    }
+    if (_main) {
+      cv.drawCircle(c, s * 0.34, Paint()..color = colors.accent);
+      _fillGlyph(cv, c, s * 0.26, colors.onAccent);
+    } else {
+      _fillGlyph(cv, c, s * 0.26, colors.ink);
+    }
+  }
+
+  @override
+  bool shouldRepaint(ControlPainter old) =>
+      old.style != style || old.glyph != glyph || old.colors != colors;
+}
+
+/// Botão de controlo desenhado no estilo escolhido, com um pequeno
+/// afundamento ao tocar.
+class StyledControlButton extends StatefulWidget {
+  const StyledControlButton({
+    super.key,
+    required this.style,
+    required this.glyph,
+    required this.colors,
+    required this.size,
+    required this.onTap,
+    this.semanticLabel,
+  });
+
+  final ControlStyle style;
+  final ControlGlyph glyph;
+  final ControlColors colors;
+  final double size;
+  final VoidCallback? onTap;
+  final String? semanticLabel;
+
+  @override
+  State<StyledControlButton> createState() => _StyledControlButtonState();
+}
+
+class _StyledControlButtonState extends State<StyledControlButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: widget.semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _down = true),
+        onTapCancel: () => setState(() => _down = false),
+        onTapUp: (_) {
+          setState(() => _down = false);
+          HapticFeedback.lightImpact();
+          widget.onTap?.call();
+        },
+        child: AnimatedScale(
+          scale: _down ? 0.9 : 1,
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: CustomPaint(
+              key: ValueKey((widget.style, widget.glyph)),
+              size: Size.square(widget.size),
+              painter: ControlPainter(
+                style: widget.style,
+                glyph: widget.glyph,
+                colors: widget.colors,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -62,7 +62,11 @@ class LyricsWidgetFeeder {
       // Antes da primeira linha (introdução): mostra o que vem aí.
       WidgetService.updateLyric(prev: '', cur: '♪', next: at(0));
     } else {
-      WidgetService.updateLyric(prev: at(idx - 1), cur: at(idx), next: at(idx + 1));
+      WidgetService.updateLyric(
+        prev: at(idx - 1),
+        cur: at(idx),
+        next: at(idx + 1),
+      );
     }
   }
 }
@@ -71,13 +75,12 @@ class LyricsWidgetFeeder {
 final lyricsWidgetFeederProvider = Provider<LyricsWidgetFeeder?>((ref) {
   if (!Platform.isAndroid) return null;
   final f = LyricsWidgetFeeder(ref);
-  ref.listen<String?>(
-    playerProvider.select((s) => s.currentSong?.id),
-    (prev, next) {
-      if (next != prev) f._load(next);
-    },
-    fireImmediately: true,
-  );
+  ref.listen<String?>(playerProvider.select((s) => s.currentSong?.id), (
+    prev,
+    next,
+  ) {
+    if (next != prev) f._load(next);
+  }, fireImmediately: true);
   ref.listen<Duration>(
     playerProvider.select((s) => s.position),
     (_, pos) => f._tick(pos),

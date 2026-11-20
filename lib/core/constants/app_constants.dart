@@ -5,7 +5,7 @@ abstract final class AppConstants {
   // ============================================================
   static const String appName = 'Constanza Músicas';
   static const String appTagline = 'Sua música. Seu silêncio. Seu momento.';
-  static const String appVersion = '1.8.0';
+  static const String appVersion = '1.8.1';
   static const String appAuthor = 'Elcídio Crisanto';
 
   // ============================================================
@@ -38,11 +38,6 @@ abstract final class AppConstants {
   static const Duration normal = Duration(milliseconds: 300);
   static const Duration slow = Duration(milliseconds: 500);
   static const Duration dramatic = Duration(milliseconds: 800);
-
-  // ============================================================
-  // SPLASH
-  // ============================================================
-  static const Duration splashDuration = Duration(milliseconds: 2500);
 
   // ============================================================
   // MINI PLAYER

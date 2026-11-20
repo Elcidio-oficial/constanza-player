@@ -27,6 +27,16 @@ subprojects {
             android.namespace = "com.${project.name.replace("-", ".")}"
         }
 
+        // AGP 9 verifica o compileSdk dos plugins contra as dependências
+        // (ex.: audiotags compila contra android-31, mas androidx.fragment
+        // 1.7 pede 34+). Sobe só os que estão abaixo — depois de o plugin
+        // aplicar o seu próprio bloco android {} (finalizeDsl corre aí).
+        project.extensions.getByType(
+            com.android.build.api.variant.LibraryAndroidComponentsExtension::class.java
+        ).finalizeDsl { dsl ->
+            if ((dsl.compileSdk ?: 0) < 36) dsl.compileSdk = 36
+        }
+
         // Remove o atributo `package` legado do AndroidManifest.xml.
         // AGP 8+ não aceita mais definir o namespace via package no manifest
         // (ex.: on_audio_query_android). Auto-reparável a cada build, então

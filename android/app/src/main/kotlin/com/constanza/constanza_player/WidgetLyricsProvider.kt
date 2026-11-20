@@ -34,7 +34,8 @@ class WidgetLyricsProvider : BaseWidgetProvider() {
     ) {
         val views = RemoteViews(context.packageName, layoutRes)
         views.setTextViewText(R.id.widget_title, "$title · $artist")
-        views.setImageViewResource(R.id.widget_play_pause, playPauseRes)
+        setPlayPauseClassic(context, views, playPauseRes, artwork)
+        styleControls(context, views, isPlaying, false, false)
         if (artwork != null) views.setImageViewBitmap(R.id.widget_artwork, artwork)
 
         // Atualização completa: os dois blocos com o texto atual, sem animar.

@@ -11,6 +11,8 @@ import 'package:constanza_player/presentation/providers/theme_provider.dart';
 import 'package:constanza_player/presentation/widgets/artwork_image.dart';
 import 'package:constanza_player/presentation/widgets/background_wrapper.dart';
 import 'package:constanza_player/services/listening_stats_service.dart';
+import 'package:constanza_player/services/lyrics_service.dart';
+import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
 import 'package:constanza_player/services/share_service.dart';
 
 /// Retrospetiva do mês: tempo de escuta, músicas e artistas mais ouvidos e a
@@ -26,18 +28,27 @@ class _RecapPageState extends ConsumerState<RecapPage> {
   late final List<DateTime> _months = ListeningStatsService.availableMonths();
   late DateTime? _month = _months.firstOrNull;
   MonthRecap? _recap;
+  MonthRecap? _previous;
   bool _sharing = false;
 
   @override
   void initState() {
     super.initState();
-    if (_month != null) _recap = ListeningStatsService.recap(_month!);
+    if (_month != null) _load(_month!);
+  }
+
+  void _load(DateTime m) {
+    _recap = ListeningStatsService.recap(m);
+    _previous = ListeningStatsService.recap(
+      DateTime(m.year, m.month - 1),
+      withTopLine: false,
+    );
   }
 
   void _select(DateTime m) {
     setState(() {
       _month = m;
-      _recap = ListeningStatsService.recap(m);
+      _load(m);
     });
   }
 
@@ -86,10 +97,13 @@ class _RecapPageState extends ConsumerState<RecapPage> {
           scrolledUnderElevation: 0,
           actions: [
             if (recap != null)
-              IconButton(
-                tooltip: l10n.recapShare,
-                onPressed: _sharing ? null : _share,
-                icon: const Icon(Icons.ios_share_rounded),
+              TutorialAnchor(
+                id: TutorialAnchors.recapShare,
+                child: IconButton(
+                  tooltip: l10n.recapShare,
+                  onPressed: _sharing ? null : _share,
+                  icon: const Icon(Icons.ios_share_rounded),
+                ),
               ),
           ],
         ),
@@ -120,7 +134,14 @@ class _RecapPageState extends ConsumerState<RecapPage> {
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],
-                  _Hero(recap: recap, label: _monthLabel(recap.month)),
+                  TutorialAnchor(
+                    id: TutorialAnchors.recapHero,
+                    child: _Hero(
+                      recap: recap,
+                      previous: _previous,
+                      label: _monthLabel(recap.month),
+                    ),
+                  ),
                   if (recap.topLine != null) ...[
                     const SizedBox(height: AppSpacing.lg),
                     _SectionTitle(l10n.recapTopLine),
@@ -169,8 +190,13 @@ String _fmtListened(BuildContext context, Duration d) {
 }
 
 class _Hero extends StatelessWidget {
-  const _Hero({required this.recap, required this.label});
+  const _Hero({
+    required this.recap,
+    required this.previous,
+    required this.label,
+  });
   final MonthRecap recap;
+  final MonthRecap? previous;
   final String label;
 
   @override
@@ -178,71 +204,69 @@ class _Hero extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final l10n = AppLocalizations.of(context);
-    final d = recap.totalListened;
-    final big = d.inHours > 0 ? '${d.inHours}' : '${d.inMinutes}';
-    final unit = d.inHours > 0
-        ? l10n.recapHoursUnit(d.inMinutes.remainder(60))
-        : l10n.recapMinutesUnit;
+    final top = recap.songs.firstOrNull;
 
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            colors.primary.withValues(alpha: 0.28),
-            colors.primary.withValues(alpha: 0.06),
-          ],
+    // Variação do tempo ouvido face ao mês anterior.
+    final prevMs = previous?.totalListened.inMilliseconds ?? 0;
+    final delta = prevMs > 0
+        ? (((recap.totalListened.inMilliseconds - prevMs) / prevMs) * 100)
+              .round()
+        : null;
+    final prevArtists = {...?previous?.artists.map((a) => a.name)};
+    final newArtists = previous == null
+        ? 0
+        : recap.artists.where((a) => !prevArtists.contains(a.name)).length;
+
+    final facts = [
+      if (delta != null)
+        delta == 0
+            ? l10n.recapVsLastMonth(0)
+            : delta > 0
+            ? l10n.recapMoreThanLast(delta)
+            : l10n.recapLessThanLast(-delta),
+      if (newArtists > 0) l10n.recapNewArtists(newArtists),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (top != null)
+          ArtworkImage.song(
+            songId: top.numericId,
+            size: 128,
+            borderRadius: BorderRadius.circular(14),
+          ),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          label,
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.6,
+            height: 1.1,
+          ),
         ),
-        border: Border.all(color: colors.primary.withValues(alpha: 0.18)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label.toUpperCase(),
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: colors.fadedText(0.6),
-              letterSpacing: 1.6,
-              fontWeight: FontWeight.w700,
-            ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          l10n.recapSentence(
+            _fmtListened(context, recap.totalListened),
+            recap.totalPlays,
+            recap.songs.length,
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                big,
-                style: theme.textTheme.displayLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -2,
-                  height: 1,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Flexible(
-                child: Text(
-                  unit,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
+          style: theme.textTheme.bodyLarge?.copyWith(
+            height: 1.45,
+            color: colors.onSurface.withValues(alpha: 0.8),
           ),
-          const SizedBox(height: AppSpacing.xs),
+        ),
+        if (facts.isNotEmpty) ...[
+          const SizedBox(height: 6),
           Text(
-            l10n.recapSummary(recap.totalPlays, recap.songs.length),
+            facts.join(' · '),
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.fadedText(0.7),
+              color: colors.onSurface.withValues(alpha: 0.6),
             ),
           ),
         ],
-      ),
+      ],
     );
   }
 }
@@ -254,12 +278,13 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Text(
-      text.toUpperCase(),
-      style: theme.textTheme.labelSmall?.copyWith(
-        color: theme.colorScheme.fadedText(0.45),
-        letterSpacing: 1.2,
-        fontWeight: FontWeight.w700,
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Text(
+        text,
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
@@ -368,49 +393,75 @@ class _ArtistRow extends StatelessWidget {
   }
 }
 
-class _LineCard extends StatelessWidget {
+class _LineCard extends ConsumerWidget {
   const _LineCard({required this.line});
   final RecapLine line;
 
+  /// Toca a música no ponto onde a frase começa (se a letra tem tempos).
+  void _play(WidgetRef ref) {
+    final lib = ref.read(libraryProvider).songs;
+    final song = lib.where((x) => x.id == line.song.id).firstOrNull;
+    if (song == null) return;
+    final at = LyricsService.load(
+      song.id,
+    ).where((l) => l.text.trim() == line.text).firstOrNull?.timestamp;
+    ref.read(playerProvider.notifier).playSongAt(song, at ?? Duration.zero);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final l10n = AppLocalizations.of(context);
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: colors.surface.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        border: Border.all(color: colors.outline.withValues(alpha: 0.08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '“${line.text}”',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              height: 1.25,
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+      onTap: () => _play(ref),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: colors.surface.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          border: Border.all(color: colors.outline.withValues(alpha: 0.08)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '“${line.text}”',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                height: 1.25,
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            '${line.song.title} · ${line.song.artist}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.fadedText(0.55),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              '${line.song.title} · ${line.song.artist}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.fadedText(0.55),
+              ),
             ),
-          ),
-          Text(
-            l10n.recapLineTimes(line.times),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.primary,
-              fontWeight: FontWeight.w600,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.recapLineTimes(line.times),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.play_circle_fill_rounded,
+                  color: colors.primary,
+                  semanticLabel: l10n.recapPlayLine,
+                ),
+              ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

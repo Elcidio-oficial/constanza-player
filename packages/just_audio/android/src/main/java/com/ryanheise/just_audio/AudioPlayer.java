@@ -791,6 +791,9 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                             .build();
                     }
                 }
+                    // Codecs nativos primeiro; FFmpeg só entra quando o
+                    // aparelho não sabe descodificar o formato.
+                    .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                     .createRenderers(eventHandler, videoListener, audioListener, textOutput, metadataOutput);
                 Renderer[] allRenderers = Arrays.copyOf(defaultRenderers, defaultRenderers.length + 1);
                 allRenderers[defaultRenderers.length] = new ObserverRenderer();

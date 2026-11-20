@@ -1,6 +1,25 @@
 // ignore_for_file: deprecated_member_use, curly_braces_in_flow_control_structures, unused_element_parameter
 part of '../now_playing_page.dart';
 
+// ── Edições pendentes ──────────────────────────────────────────
+// Cada tecla NÃO vai para o provider: isso reconstruía a página inteira
+// (fundo animado, capa desfocada, todas as caixas) e travava a escrita.
+// O texto fica aqui e é aplicado de uma vez numa pausa, ao guardar, ao
+// reordenar ou ao apagar uma linha.
+
+final Map<int, String> _pendingLyricEdits = {};
+Timer? _pendingLyricTimer;
+
+/// Aplica no provider o que foi escrito e ainda não foi gravado.
+void _flushLyricEdits(LyricsNotifier n) {
+  _pendingLyricTimer?.cancel();
+  _pendingLyricTimer = null;
+  if (_pendingLyricEdits.isEmpty) return;
+  final edits = Map.of(_pendingLyricEdits);
+  _pendingLyricEdits.clear();
+  edits.forEach((i, text) => n.updateLine(i, text: text));
+}
+
 class _EditView extends ConsumerStatefulWidget {
   const _EditView({required this.song});
   final Song song;
@@ -10,6 +29,24 @@ class _EditView extends ConsumerStatefulWidget {
 }
 
 class _EditViewState extends ConsumerState<_EditView> {
+  late final LyricsNotifier _notifier = ref.read(lyricsProvider.notifier);
+
+  @override
+  void dispose() {
+    // Sair do editor (voltar, trocar de faixa) não perde o que foi escrito.
+    _flushLyricEdits(_notifier);
+    super.dispose();
+  }
+
+  void _queueEdit(int i, String text) {
+    _pendingLyricEdits[i] = text;
+    _pendingLyricTimer?.cancel();
+    _pendingLyricTimer = Timer(
+      const Duration(milliseconds: 600),
+      () => _flushLyricEdits(_notifier),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -61,7 +98,10 @@ class _EditViewState extends ConsumerState<_EditView> {
           child: ReorderableListView.builder(
             padding: const EdgeInsets.only(bottom: 80),
             itemCount: lines.length,
-            onReorder: n.reorderLines,
+            onReorder: (a, b) {
+              _flushLyricEdits(n);
+              n.reorderLines(a, b);
+            },
             itemBuilder: (_, i) {
               final line = lines[i];
               return _EditLineItem(
@@ -72,8 +112,11 @@ class _EditViewState extends ConsumerState<_EditView> {
                 index: i,
                 colors: colors,
                 theme: theme,
-                onEditText: (text) => n.updateLine(i, text: text),
-                onDelete: () => n.removeLine(i),
+                onEditText: (text) => _queueEdit(i, text),
+                onDelete: () {
+                  _flushLyricEdits(n);
+                  n.removeLine(i);
+                },
               );
             },
           ),

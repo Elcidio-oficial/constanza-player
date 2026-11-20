@@ -224,7 +224,11 @@ abstract final class AppTheme {
         }),
         thumbIcon: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return Icon(Icons.check_rounded, size: 16, color: colorScheme.primary);
+            return Icon(
+              Icons.check_rounded,
+              size: 16,
+              color: colorScheme.primary,
+            );
           }
           return null;
         }),

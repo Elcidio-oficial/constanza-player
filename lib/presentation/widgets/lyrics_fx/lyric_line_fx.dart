@@ -116,7 +116,9 @@ class LyricLineFx extends StatelessWidget {
         : AnimatedDefaultTextStyle(
             duration: _dur,
             curve: Curves.easeOutCubic,
-            style: textStyle.copyWith(color: baseColor.withValues(alpha: _alpha)),
+            style: textStyle.copyWith(
+              color: baseColor.withValues(alpha: _alpha),
+            ),
             textAlign: textAlign,
             child: Text(text, textAlign: textAlign),
           );
@@ -214,7 +216,8 @@ class LyricLineFx extends StatelessWidget {
           duration: Duration(milliseconds: 420 + math.min(_dist, 6) * 90),
           curve: Curves.easeOutQuart,
           child: child,
-          builder: (_, v, c) => Transform.translate(offset: Offset(v, 0), child: c),
+          builder: (_, v, c) =>
+              Transform.translate(offset: Offset(v, 0), child: c),
         );
 
       case LyricsMotion.tide:
@@ -230,7 +233,8 @@ class LyricLineFx extends StatelessWidget {
           duration: Duration(milliseconds: 520 + math.min(d.abs(), 6) * 160),
           curve: Curves.easeOutCubic,
           child: child,
-          builder: (_, v, c) => Transform.translate(offset: Offset(0, v), child: c),
+          builder: (_, v, c) =>
+              Transform.translate(offset: Offset(0, v), child: c),
         );
 
       case LyricsMotion.spotlight:
@@ -278,7 +282,10 @@ class LyricLineFx extends StatelessWidget {
             return blur < 0.1
                 ? masked
                 : ImageFiltered(
-                    imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                    imageFilter: ui.ImageFilter.blur(
+                      sigmaX: blur,
+                      sigmaY: blur,
+                    ),
                     child: masked,
                   );
           },
@@ -370,7 +377,8 @@ class _ActiveLineText extends StatelessWidget {
           child: null,
           builder: (_, pos, _) {
             // Respiração lenta (2,6 s) — viva sem distrair.
-            final b = 0.5 + 0.5 * math.sin(pos.inMilliseconds / 2600 * 2 * math.pi);
+            final b =
+                0.5 + 0.5 * math.sin(pos.inMilliseconds / 2600 * 2 * math.pi);
             return Text(
               text,
               textAlign: textAlign,
@@ -457,29 +465,37 @@ class _KaraokeText extends StatelessWidget {
         // Medir com o MESMO estilo efetivo do Text (fonte do tema herdada);
         // só com `style` media-se noutra fonte e o preenchimento parava
         // antes do fim de cada linha.
-        final painter = TextPainter(
-          text: TextSpan(
-            text: text,
-            style: DefaultTextStyle.of(context).style.merge(style),
-          ),
+        final metrics = _KaraokeMetrics.of(
+          text: text,
+          style: DefaultTextStyle.of(context).style.merge(style),
           textAlign: textAlign,
-          textDirection: dir,
-          textScaler: scaler,
-        )..layout(maxWidth: constraints.maxWidth);
-        final metrics = painter.computeLineMetrics();
-        painter.dispose();
+          dir: dir,
+          scaler: scaler,
+          maxWidth: constraints.maxWidth,
+        );
         return Stack(
           children: [
-            Text(text, textAlign: textAlign, style: style.copyWith(color: unfilled)),
+            Text(
+              text,
+              textAlign: textAlign,
+              style: style.copyWith(color: unfilled),
+            ),
             ClipPath(
-              clipper: _LineFillClipper(metrics, progress, dir == TextDirection.rtl),
+              clipper: _LineFillClipper(
+                metrics,
+                progress,
+                dir == TextDirection.rtl,
+              ),
               child: Text(
                 text,
                 textAlign: textAlign,
                 style: style.copyWith(
                   color: filled,
                   shadows: [
-                    Shadow(color: filled.withValues(alpha: 0.35), blurRadius: 14),
+                    Shadow(
+                      color: filled.withValues(alpha: 0.35),
+                      blurRadius: 14,
+                    ),
                   ],
                 ),
               ),
@@ -488,6 +504,36 @@ class _KaraokeText extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// Medidas das linhas visuais da frase cantada. O karaoke reconstrói a cada
+/// frame (60×/s); medir o texto de novo em cada um era o grosso do custo.
+/// Guarda só a última frase — é a única que muda de progresso.
+abstract final class _KaraokeMetrics {
+  static Object? _key;
+  static List<ui.LineMetrics> _value = const [];
+
+  static List<ui.LineMetrics> of({
+    required String text,
+    required TextStyle style,
+    required TextAlign textAlign,
+    required TextDirection dir,
+    required TextScaler scaler,
+    required double maxWidth,
+  }) {
+    final key = Object.hash(text, style, textAlign, dir, scaler, maxWidth);
+    if (key == _key) return _value;
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textAlign: textAlign,
+      textDirection: dir,
+      textScaler: scaler,
+    )..layout(maxWidth: maxWidth);
+    _value = painter.computeLineMetrics();
+    painter.dispose();
+    _key = key;
+    return _value;
   }
 }
 
@@ -541,7 +587,10 @@ class _WordsText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final words = text
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
     final total = words.fold<int>(0, (s, w) => s + w.length + 1);
     // Ligeiramente adiantado: a palavra acende ao começar, não ao acabar.
     final head = (progress * 1.08) * total;
@@ -566,7 +615,12 @@ class _WordsText extends StatelessWidget {
               style: style.copyWith(
                 color: Color.lerp(unlit, lit, t),
                 shadows: t > 0.6
-                    ? [Shadow(color: lit.withValues(alpha: 0.3 * t), blurRadius: 12)]
+                    ? [
+                        Shadow(
+                          color: lit.withValues(alpha: 0.3 * t),
+                          blurRadius: 12,
+                        ),
+                      ]
                     : null,
               ),
             ),
@@ -609,8 +663,10 @@ class _PulseScaleState extends State<_PulseScale> {
       builder: (_, pos, child) {
         final raw = widget.pulseOf?.call(pos);
         // Sem análise de áudio: respiração suave a ~72 bpm.
-        final target = raw ??
-            (0.5 + 0.5 * math.sin(pos.inMilliseconds / 833 * 2 * math.pi)) * 0.5;
+        final target =
+            raw ??
+            (0.5 + 0.5 * math.sin(pos.inMilliseconds / 833 * 2 * math.pi)) *
+                0.5;
         _level += (target - _level) * (target > _level ? 0.55 : 0.12);
         return Transform.scale(
           scale: 1.04 + _level * 0.16,
@@ -649,11 +705,16 @@ class LyricsGapIndicator extends StatelessWidget {
     return ValueListenableBuilder<Duration>(
       valueListenable: clock,
       builder: (_, pos, _) {
-        final visible = pos >= from && pos < to - const Duration(milliseconds: 250);
+        final visible =
+            pos >= from && pos < to - const Duration(milliseconds: 250);
         final p = visible
-            ? ((pos - from).inMilliseconds / (to - from).inMilliseconds).clamp(0.0, 1.0)
+            ? ((pos - from).inMilliseconds / (to - from).inMilliseconds).clamp(
+                0.0,
+                1.0,
+              )
             : 0.0;
-        final breath = 0.5 + 0.5 * math.sin(pos.inMilliseconds / 1100 * 2 * math.pi);
+        final breath =
+            0.5 + 0.5 * math.sin(pos.inMilliseconds / 1100 * 2 * math.pi);
         return AnimatedSize(
           duration: const Duration(milliseconds: 380),
           curve: Curves.easeOutCubic,

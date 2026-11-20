@@ -72,13 +72,9 @@ class LyricsPrefetcher {
 /// Mantido vivo pela raiz do app (ConstanzaApp).
 final lyricsPrefetchProvider = Provider<LyricsPrefetcher>((ref) {
   final p = LyricsPrefetcher(ref);
-  ref.listen<Song?>(
-    playerProvider.select((s) => s.currentSong),
-    (prev, next) {
-      if (next?.id != prev?.id) p.onSongChanged(next);
-    },
-    fireImmediately: true,
-  );
+  ref.listen<Song?>(playerProvider.select((s) => s.currentSong), (prev, next) {
+    if (next?.id != prev?.id) p.onSongChanged(next);
+  }, fireImmediately: true);
   ref.onDispose(p.dispose);
   return p;
 });

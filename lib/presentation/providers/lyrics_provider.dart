@@ -201,7 +201,10 @@ class LyricsNotifier extends StateNotifier<LyricsState> {
     final ts = normalizeTimestamps(stamps);
     final updated = [
       for (var i = 0; i < ts.length; i++)
-        state.lines[i].copyWith(timestamp: ts[i], clearTimestamp: ts[i] == null),
+        state.lines[i].copyWith(
+          timestamp: ts[i],
+          clearTimestamp: ts[i] == null,
+        ),
     ];
     state = state.copyWith(lines: updated);
     if (state.songId != null) {

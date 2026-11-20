@@ -1,7 +1,7 @@
 name: constanza_player
 description: "Constanza Músicas — Sua música. Seu silêncio. Seu momento."
 publish_to: 'none'
-version: 1.8.0+34
+version: 1.8.1+35
 
 environment:
   sdk: ^3.10.7
@@ -79,6 +79,7 @@ dependencies:
   # Necessário para resolver warning de fontes do Flutter (algum widget transitivo
   # referencia a família CupertinoIcons sem bundle-la).
   cupertino_icons: ^1.0.8
+  in_app_update: ^5.0.0
 
 # just_audio 0.10.6 com uma alteração: o ExoPlayer passa o áudio pelo nosso
 # renderizador espacial (3D/8D binaural) — ver packages/just_audio/README_FORK.md.
@@ -128,7 +129,7 @@ msix_config:
   identity_name: com.constanza.constanzaPlayer
   # MSIX exige versão de 4 partes (x.y.z.w). Mantemos sincronizado com a
   # versão do app (`version:`) + revisão 0; test/app_version_test.dart confere.
-  msix_version: 1.8.0.0
+  msix_version: 1.8.1.0
   logo_path: assets/icon/icon.png
   # internetClient: busca de letras (lrclib) e capas.
   # broadFileSystemAccess: sem isto o AppContainer do MSIX bloqueia a

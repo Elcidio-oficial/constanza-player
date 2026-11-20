@@ -131,7 +131,10 @@ class LyricsStyle {
         : hsl.lightness.clamp(0.22, 0.42);
     // Cores muito saturadas e claras no escuro "vibram"; suaviza um pouco.
     final s = dark ? hsl.saturation.clamp(0.0, 0.85) : hsl.saturation;
-    return hsl.withLightness(l.toDouble()).withSaturation(s.toDouble()).toColor();
+    return hsl
+        .withLightness(l.toDouble())
+        .withSaturation(s.toDouble())
+        .toColor();
   }
 }
 
@@ -152,8 +155,16 @@ class LyricsStyleNotifier extends StateNotifier<LyricsStyle> {
     T pick<T extends Enum>(List<T> values, String? name, T fallback) =>
         values.firstWhere((v) => v.name == name, orElse: () => fallback);
     state = LyricsStyle(
-      motion: pick(LyricsMotion.values, p.getString(_kMotion), LyricsMotion.smooth),
-      effect: pick(LyricsEffect.values, p.getString(_kEffect), LyricsEffect.solid),
+      motion: pick(
+        LyricsMotion.values,
+        p.getString(_kMotion),
+        LyricsMotion.smooth,
+      ),
+      effect: pick(
+        LyricsEffect.values,
+        p.getString(_kEffect),
+        LyricsEffect.solid,
+      ),
       colorMode: pick(
         LyricsColorMode.values,
         p.getString(_kColorMode),
@@ -161,7 +172,11 @@ class LyricsStyleNotifier extends StateNotifier<LyricsStyle> {
       ),
       customColor: p.getInt(_kColor) ?? const LyricsStyle().customColor,
       showGaps: p.getBool(_kGaps) ?? true,
-      backdrop: pick(LyricsBackdrop.values, p.getString(_kBackdrop), LyricsBackdrop.bubbles),
+      backdrop: pick(
+        LyricsBackdrop.values,
+        p.getString(_kBackdrop),
+        LyricsBackdrop.bubbles,
+      ),
     );
   }
 

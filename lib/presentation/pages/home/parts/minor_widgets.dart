@@ -21,31 +21,12 @@ class _QuickChip extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        decoration: colors.isLight
-            ? colors.lightCard(
-                borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-              )
-            : BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    colors.primary.withValues(alpha: 0.10),
-                    colors.onSurface.withValues(alpha: 0.04),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-                border: Border.all(
-                  color: colors.primary.withValues(alpha: 0.18),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: colors.primary.withValues(alpha: 0.08),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
+        // Plano: só contorno. Sombras aqui eram cortadas pela área de
+        // deslizamento e desenhavam uma faixa de fundo atrás dos chips.
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+          border: Border.all(color: colors.onSurface.withValues(alpha: 0.14)),
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -77,6 +58,7 @@ class _SectionHeader extends StatelessWidget {
     this.onSeeAll,
     this.sectionIndex = 0,
     this.icon,
+    this.seeAllAnchor,
   });
   final String title;
   final ColorScheme colors;
@@ -84,6 +66,13 @@ class _SectionHeader extends StatelessWidget {
   final VoidCallback? onSeeAll;
   final int sectionIndex;
   final IconData? icon;
+
+  /// Âncora do tutorial no "Ver tudo".
+  final String? seeAllAnchor;
+
+  Widget _maybeAnchor(Widget child) => seeAllAnchor == null
+      ? child
+      : TutorialAnchor(id: seeAllAnchor!, child: child);
 
   @override
   Widget build(BuildContext context) {
@@ -114,13 +103,22 @@ class _SectionHeader extends StatelessWidget {
                 ),
               ),
               if (onSeeAll != null)
-                GestureDetector(
-                  onTap: onSeeAll,
-                  child: Text(
-                    AppLocalizations.of(context).homeSeeAllAction,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.primary.withValues(alpha: 0.7),
-                      fontWeight: FontWeight.w500,
+                _maybeAnchor(
+                  GestureDetector(
+                    onTap: onSeeAll,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        AppLocalizations.of(context).homeSeeAllAction,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.primary.withValues(alpha: 0.7),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
                     ),
                   ),
                 ),

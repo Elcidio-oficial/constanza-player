@@ -10,6 +10,9 @@ class WidgetService {
 
   static VoidCallback? _onToggleFavorite;
   static VoidCallback? _onCycleRepeatMode;
+  static VoidCallback? _onPlayPause;
+  static VoidCallback? _onNext;
+  static VoidCallback? _onPrevious;
   static void Function(String route)? _onNavigate;
   static bool _handlerRegistered = false;
 
@@ -24,6 +27,10 @@ class WidgetService {
         case 'cycleRepeatMode':
           _onCycleRepeatMode?.call();
           return null;
+        case 'mediaAction':
+          // Botões play/próxima/anterior dos widgets. Devolve `true` só se havia
+          // quem tratasse — senão o nativo cai no ACTION_MEDIA_BUTTON.
+          return _runMediaAction(call.arguments as String?);
         case 'navigate':
           final route = call.arguments as String?;
           if (route != null) _onNavigate?.call(route);
@@ -34,14 +41,50 @@ class WidgetService {
   }
 
   /// Registra callbacks invocados quando o utilizador clica nos botões
-  /// favorito/repeat dos widgets do ecrã inicial.
+  /// favorito/repeat/reprodução dos widgets do ecrã inicial.
   static void registerActionHandlers({
     required VoidCallback onToggleFavorite,
     required VoidCallback onCycleRepeatMode,
+    required VoidCallback onPlayPause,
+    required VoidCallback onNext,
+    required VoidCallback onPrevious,
   }) {
     _onToggleFavorite = onToggleFavorite;
     _onCycleRepeatMode = onCycleRepeatMode;
+    _onPlayPause = onPlayPause;
+    _onNext = onNext;
+    _onPrevious = onPrevious;
     _ensureHandlerRegistered();
+  }
+
+  static bool _runMediaAction(String? action) {
+    final cb = switch (action) {
+      'playPause' => _onPlayPause,
+      'next' => _onNext,
+      'previous' => _onPrevious,
+      _ => null,
+    };
+    cb?.call();
+    return cb != null;
+  }
+
+  /// Arranque sem ecrã por um botão de widget (app limpo dos recentes): o
+  /// nativo arrancou o motor e deixou a ação pendente. [restore] carrega a
+  /// última música antes de a ação correr. Não depende da árvore de widgets —
+  /// sem activity o Flutter não desenha frames.
+  static Future<void> runPendingMediaAction(
+    Future<void> Function() restore,
+  ) async {
+    try {
+      final action = await _channel.invokeMethod<String>(
+        'consumePendingMediaAction',
+      );
+      if (action == null) return;
+      await restore();
+      _runMediaAction(action);
+    } catch (e) {
+      debugPrint('[WidgetService] runPendingMediaAction error: $e');
+    }
   }
 
   /// Regista o handler de navegação por deeplink e drena qualquer rota

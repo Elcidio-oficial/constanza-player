@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+
+import 'package:constanza_player/presentation/providers/ab_repeat_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:just_audio/just_audio.dart';
 
+import 'package:constanza_player/core/constants/audio_formats.dart';
 import 'package:constanza_player/domain/entities/song.dart';
 import 'package:constanza_player/services/audio_handler.dart';
 import 'package:constanza_player/services/settings_storage_service.dart';
@@ -20,6 +23,7 @@ import 'package:constanza_player/presentation/providers/audio_settings_provider.
 import 'package:constanza_player/services/media_library/media_library_backend.dart';
 import 'package:constanza_player/services/widget_service.dart';
 import 'package:constanza_player/services/listening_stats_service.dart';
+
 // ============================================================
 // STATE
 // ============================================================
@@ -66,6 +70,8 @@ class PlayerState {
   bool get hasNext => queue.isNotEmpty && currentIndex < queue.length - 1;
   bool get hasPrevious => queue.isNotEmpty && currentIndex > 0;
 
+  static String formatTime(Duration d) => _fmt(d);
+
   static String _fmt(Duration d) {
     final m = d.inMinutes;
     final s = d.inSeconds.remainder(60);
@@ -111,6 +117,9 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     WidgetService.registerActionHandlers(
       onToggleFavorite: toggleFavorite,
       onCycleRepeatMode: cycleRepeatMode,
+      onPlayPause: togglePlayPause,
+      onNext: next,
+      onPrevious: previous,
     );
   }
 
@@ -152,6 +161,17 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
         final diff = (pos - _lastEmittedPos).abs();
         if (diff < const Duration(milliseconds: 100)) return;
         _lastEmittedPos = pos;
+        // Repetição A-B: ao chegar a B volta a A. Outra música desliga-a.
+        final ab = _ref.read(abRepeatProvider);
+        if (ab.hasA) {
+          final id = state.currentSong?.id;
+          if (ab.songId != id) {
+            _ref.read(abRepeatProvider.notifier).clear();
+          } else if (ab.active && pos >= ab.b!) {
+            seek(ab.a!);
+            return;
+          }
+        }
         _countListened(pos);
         state = state.copyWith(position: pos);
         // Salvar estado a cada 10s de reprodução para restauração robusta
@@ -528,23 +548,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     return name.isEmpty ? 'Áudio' : name;
   }
 
-  static const _audioExts = {
-    '.mp3',
-    '.m4a',
-    '.aac',
-    '.flac',
-    '.wav',
-    '.ogg',
-    '.oga',
-    '.opus',
-    '.wma',
-    '.aiff',
-    '.aif',
-    '.mka',
-    '.ape',
-    '.alac',
-    '.m4b',
-  };
+  static const _audioExts = AudioFormats.all;
 
   /// Remove a extensão de áudio do fim do nome (o DISPLAY_NAME do Android vem
   /// com extensão). Só corta extensões conhecidas — preserva títulos reais que

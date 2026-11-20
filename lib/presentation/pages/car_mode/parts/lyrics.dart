@@ -46,6 +46,7 @@ class _LyricsLayoutState extends ConsumerState<_LyricsLayout>
     final idx = ref.read(lyricsProvider).currentLineIndex(_clock.value);
     if (idx != _curIdx && mounted) setState(() => _curIdx = idx);
   }
+
   final Map<int, GlobalKey> _keys = {};
   int _lastIdx = -1;
   int _scrollAttempt = 0;

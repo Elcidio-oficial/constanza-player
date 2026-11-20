@@ -13,6 +13,7 @@ import 'package:constanza_player/presentation/providers/player_provider.dart';
 import 'package:constanza_player/presentation/providers/playlist_provider.dart';
 import 'package:constanza_player/presentation/providers/theme_provider.dart';
 import 'package:constanza_player/presentation/widgets/artwork_image.dart';
+import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
 import 'package:constanza_player/presentation/widgets/song_tile/song_tile.dart';
 import 'package:constanza_player/presentation/widgets/song_tile/playlist_selector_bottom_sheet.dart';
 import 'package:constanza_player/services/share_service.dart';
@@ -352,11 +353,14 @@ class _SongsPageState extends ConsumerState<SongsPage> {
                       );
                     }
 
-                    return _LongPressSongTile(
+                    final tile = _LongPressSongTile(
                       song: song,
                       songs: songs,
                       onLongPress: () => _enterSelectMode(song),
                     );
+                    return index == 0
+                        ? TutorialAnchor(id: 'songs.first', child: tile)
+                        : tile;
                   },
                 ),
                 const SliverToBoxAdapter(child: SizedBox(height: 100)),

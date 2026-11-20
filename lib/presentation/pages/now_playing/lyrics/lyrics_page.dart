@@ -454,6 +454,9 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
             // Cena animada da letra (Estilo das letras → Fundo).
             Positioned.fill(
               child: LyricsBackdropView(
+                // No editor a cena fica parada: só gastava GPU por trás das
+                // caixas de texto.
+                animate: !lyrics.isEditing,
                 kind: style.backdrop,
                 colors: lyricsBackdropColors(
                   ref.watch(artworkPaletteProvider),
@@ -541,7 +544,11 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
             onPressed: () => _confirmDelete(context),
           ),
         TextButton(
-          onPressed: () => ref.read(lyricsProvider.notifier).save(),
+          onPressed: () {
+            final n = ref.read(lyricsProvider.notifier);
+            _flushLyricEdits(n);
+            n.save();
+          },
           child: Text(l10n.commonSave, style: TextStyle(color: colors.primary)),
         ),
       ];
@@ -715,7 +722,9 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
   // ── Animação e sincronização ────────────────────────────────
 
   void _openStudio() {
-    ref.read(lyricsProvider.notifier).save();
+    final n = ref.read(lyricsProvider.notifier);
+    _flushLyricEdits(n);
+    n.save();
     final song = ref.read(playerProvider).currentSong ?? widget.song;
     Navigator.of(context).push(AppPageRoute(page: _SyncStudioPage(song: song)));
   }
@@ -1060,6 +1069,8 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
             FilledButton(
               onPressed: () {
                 if (controller.text.trim().isNotEmpty) {
+                  // Antes de inserir: a linha nova pode mudar os índices.
+                  _flushLyricEdits(ref.read(lyricsProvider.notifier));
                   ref
                       .read(lyricsProvider.notifier)
                       .addLine(
@@ -1301,6 +1312,8 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
             ),
             TextButton(
               onPressed: () {
+                _pendingLyricTimer?.cancel();
+                _pendingLyricEdits.clear();
                 ref.read(lyricsProvider.notifier).deleteAll();
                 ctx.pop();
               },

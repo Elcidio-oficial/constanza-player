@@ -11,6 +11,7 @@ import 'package:constanza_player/presentation/providers/theme_provider.dart';
 import 'package:constanza_player/presentation/widgets/background_wrapper.dart';
 import 'package:constanza_player/presentation/widgets/artwork_image.dart';
 import 'package:constanza_player/presentation/widgets/columns_picker.dart';
+import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
 import 'package:constanza_player/presentation/pages/library/album_detail_page.dart';
 import 'package:constanza_player/services/settings_storage_service.dart';
 
@@ -348,7 +349,8 @@ class _AlbumsGrid extends StatelessWidget {
       itemCount: albums.length,
       itemBuilder: (_, i) {
         final a = albums[i];
-        return _AlbumCard(album: a, shape: shape, onTap: () => onTap(a));
+        final card = _AlbumCard(album: a, shape: shape, onTap: () => onTap(a));
+        return i == 0 ? TutorialAnchor(id: 'albums.first', child: card) : card;
       },
     );
   }

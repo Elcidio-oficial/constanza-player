@@ -17,9 +17,12 @@ import 'package:constanza_player/presentation/providers/audio_settings_provider.
 import 'package:constanza_player/presentation/providers/player_provider.dart';
 import 'package:constanza_player/presentation/providers/playlist_provider.dart';
 import 'package:constanza_player/presentation/widgets/mini_player/mini_player.dart';
+import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
+import 'package:constanza_player/presentation/providers/control_style_provider.dart';
 import 'package:constanza_player/presentation/widgets/background_wrapper.dart';
 import 'package:constanza_player/services/media_library/media_library_backend.dart';
 import 'package:constanza_player/services/notification_color_service.dart';
+import 'package:constanza_player/services/app_update_service.dart';
 import 'package:constanza_player/services/permission_service.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
 
@@ -74,6 +77,8 @@ class _AppShellState extends ConsumerState<AppShell>
     );
     await SettingsStorageService.saveLastSeenVersion(current);
     if (show && mounted) await WhatsNewPage.open(context, currentReleaseNotes);
+    // Depois do "O que há de novo", para não empilhar os dois ecrãs.
+    if (mounted) await AppUpdateService.checkAndPrompt(context);
   }
 
   @override
@@ -111,6 +116,43 @@ class _AppShellState extends ConsumerState<AppShell>
     final themeState = ref.watch(themeProvider);
     final currentIndex = widget.navigationShell.currentIndex;
 
+    // Botões dos widgets do ecrã inicial no estilo escolhido. Só refaz as
+    // imagens quando estilo, cor ou tema do sistema mudam (ver sync).
+    final controlStyle = ref.watch(controlStyleProvider);
+    final systemBrightness = MediaQuery.platformBrightnessOf(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetControlSync.sync(
+        style: controlStyle,
+        accent: colors.primary,
+        systemBrightness: systemBrightness,
+      );
+    });
+
+    // Os "Primeiros passos" esperam por músicas: logo após o onboarding o
+    // Início ainda está a pedir as pastas ou a ler a biblioteca.
+    final libraryReady = ref.watch(
+      libraryProvider.select(
+        (s) => s.status == LibraryStatus.loaded && s.songs.isNotEmpty,
+      ),
+    );
+    // Para o percurso inicial saber se começa pela escolha das pastas.
+    final libStatus = ref.watch(libraryProvider.select((s) => s.status));
+    final bool? needsFolders = switch (libStatus) {
+      LibraryStatus.needsFolderSetup => true,
+      LibraryStatus.loaded => false,
+      _ => null,
+    };
+    if (TutorialSignals.needsFolders.value != needsFolders) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => TutorialSignals.needsFolders.value = needsFolders,
+      );
+    }
+    if (TutorialProgress.libraryReady.value != libraryReady) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => TutorialProgress.libraryReady.value = libraryReady,
+      );
+    }
+
     // Restaurar músicas das playlists sempre que a library transitar para loaded.
     // restoreSongsFromLibrary() é idempotente: retorna imediatamente se não há
     // IDs pendentes. Isto cobre tanto a carga inicial como o rescan pós-backup.
@@ -134,9 +176,17 @@ class _AppShellState extends ConsumerState<AppShell>
       final player = ref.read(playerProvider.notifier);
 
       // EQ e efeitos: aplica quando qualquer parâmetro muda
-      ({bool e, List<double> b, double p, double bb, double v,
-        SpatialMode s, double i, double r})? key(AudioSettingsState? x) =>
-          x == null
+      ({
+        bool e,
+        List<double> b,
+        double p,
+        double bb,
+        double v,
+        SpatialMode s,
+        double i,
+        double r,
+      })?
+      key(AudioSettingsState? x) => x == null
           ? null
           : (
               e: x.eqEnabled,
@@ -295,7 +345,7 @@ class _AppShellState extends ConsumerState<AppShell>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const MiniPlayer(),
+                const TutorialAnchor(id: 'miniPlayer', child: MiniPlayer()),
                 _PremiumNavBar(
                   currentIndex: currentIndex,
                   onTap: (i) {
@@ -473,43 +523,48 @@ class _PremiumNavBar extends ConsumerWidget {
           final item = items[i];
           final active = i == currentIndex;
           return Expanded(
-            child: GestureDetector(
-              onTap: () => onTap(i),
-              behavior: HitTestBehavior.opaque,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 250),
-                    curve: Curves.easeOutCubic,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: active ? 16 : 12,
-                      vertical: active ? 6 : 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: active
-                          ? colors.primary.withValues(alpha: 0.12)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(
-                        AppSpacing.radiusFull,
+            child: TutorialAnchor(
+              id: 'nav.$i',
+              child: GestureDetector(
+                onTap: () => onTap(i),
+                behavior: HitTestBehavior.opaque,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOutCubic,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: active ? 16 : 12,
+                        vertical: active ? 6 : 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: active
+                            ? colors.primary.withValues(alpha: 0.12)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(
+                          AppSpacing.radiusFull,
+                        ),
+                      ),
+                      child: Icon(
+                        active ? item.activeIcon : item.icon,
+                        size: active ? 24 : 22,
+                        color: active ? colors.primary : colors.fadedText(0.35),
                       ),
                     ),
-                    child: Icon(
-                      active ? item.activeIcon : item.icon,
-                      size: active ? 24 : 22,
-                      color: active ? colors.primary : colors.fadedText(0.35),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.label,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 9,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                        color: active
+                            ? colors.onSurface
+                            : colors.fadedText(0.3),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    item.label,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 9,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                      color: active ? colors.onSurface : colors.fadedText(0.3),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );

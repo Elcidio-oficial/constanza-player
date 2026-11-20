@@ -266,7 +266,28 @@ class _EqBottomSheet extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
+            // Fora do AbsorbPointer: abre mesmo com o equalizador desligado.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: TutorialAnchor(
+                id: 'eq.full',
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () {
+                      final router = GoRouter.of(context);
+                      Navigator.of(context).pop();
+                      router.push('/equalizer');
+                    },
+                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    label: Text(AppLocalizations.of(context).npEqOpenFull),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
           ],
         ),
       ),

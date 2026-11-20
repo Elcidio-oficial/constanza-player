@@ -5,78 +5,163 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:constanza_player/domain/entities/lyric_line.dart';
+import 'package:constanza_player/domain/entities/song.dart';
+import 'package:constanza_player/services/lyrics_service.dart';
 import 'package:constanza_player/services/settings_storage_service.dart';
 
-/// Backup/restore de dados do usuário (playlists, favoritos, exclusões, histórico,
-/// settings de tema/áudio/biblioteca). Funciona em paralelo com Auto Backup do
-/// Android — esse arquivo é portátil entre dispositivos e independente da conta.
+/// Resultado de um restauro.
+@immutable
+class BackupRestoreResult {
+  const BackupRestoreResult({
+    required this.settings,
+    required this.lyrics,
+    required this.lyricsUnmatched,
+  });
+
+  /// Chaves de definições/dados restauradas.
+  final int settings;
+
+  /// Letras gravadas (já associadas a músicas deste aparelho).
+  final int lyrics;
+
+  /// Letras cuja música não foi encontrada neste aparelho.
+  final int lyricsUnmatched;
+
+  int get total => settings + lyrics;
+}
+
+/// Backup/restauro dos dados do utilizador num ficheiro JSON portátil,
+/// independente do Auto Backup do Android e da conta Google.
 ///
-/// Formato: JSON v1 com chave 'meta' e 'data'.
+/// Formato v2: `meta`, `data` (chaves do SharedPreferences) e `lyrics`
+/// (letras com título/artista/duração, para as reassociar noutro aparelho,
+/// onde os IDs do MediaStore são outros). Lê também ficheiros v1.
 class BackupService {
   BackupService._();
 
-  static const _formatVersion = 1;
+  static const _formatVersion = 2;
 
-  /// Chaves do SharedPreferences que entram no backup. Cache da biblioteca e
-  /// crashes não entram (transitórios; o cache é regenerado pelo scan).
-  static const _exportedKeys = [
+  /// Chaves do SharedPreferences que entram no backup. Caches (biblioteca,
+  /// análise de áudio, BPM), estado de reprodução e credenciais não entram.
+  @visibleForTesting
+  static const exportedKeys = [
+    // Aparência, áudio (inclui equalizador e efeitos) e biblioteca
     'constanza_theme_settings',
     'constanza_audio_settings',
     'constanza_library_settings',
+    'constanza_album_shape',
+    'constanza_album_columns',
+    'constanza_artist_shape',
+    'constanza_artist_columns',
+    // Coleção
     'constanza_favorite_ids',
     'constanza_recent_searches',
     'constanza_music_folders',
     'constanza_user_playlists',
     'constanza_excluded_songs',
+    'constanza_song_edits_v1',
+    // Histórico, estatísticas, Retrospetiva e Momentos
     'constanza_play_history',
     'constanza_play_counts',
     'constanza_listening_months',
     'constanza_moments',
+    // Perfil
     'constanza_profile_name',
     'constanza_profile_photo',
+    // Estilo e sincronização das letras
+    'lyrics_motion_v1',
+    'lyrics_effect_v1',
+    'lyrics_color_mode_v1',
+    'lyrics_color_v1',
+    'lyrics_gaps_v1',
+    'lyrics_backdrop_v1',
+    'lyrics_tap_latency_v1',
+    // Estilo dos botões de reprodução
+    'constanza_control_style',
+    // Tutoriais já vistos
+    'constanza_tutorials_seen',
   ];
 
-  /// Constrói payload JSON com todas as chaves exportáveis presentes no momento.
-  static Map<String, dynamic> _buildPayload() {
+  // ── Exportar ───────────────────────────────────────────────
+
+  static List<Map<String, dynamic>> _lyricsPayload(List<Song> songs) {
+    final byId = {for (final s in songs) s.id: s};
+    final out = <Map<String, dynamic>>[];
+    for (final id in LyricsService.allSongIds()) {
+      final lines = LyricsService.load(id);
+      if (lines.isEmpty) continue;
+      final s = byId[id];
+      out.add({
+        'id': id,
+        if (s != null) 'title': s.title,
+        if (s != null) 'artist': s.artist,
+        if (s != null) 'ms': s.duration.inMilliseconds,
+        'lines': lines.map((l) => l.toJson()).toList(),
+        if (LyricsService.loadOffsetMs(id) != 0)
+          'offset': LyricsService.loadOffsetMs(id),
+      });
+    }
+    return out;
+  }
+
+  static Map<String, dynamic> _buildPayload(
+    List<Song> songs, {
+    required bool lyricsOnly,
+  }) {
     final prefs = SettingsStorageService.safePrefs;
     final data = <String, dynamic>{};
-    for (final key in _exportedKeys) {
-      if (!prefs.containsKey(key)) continue;
-      final value = prefs.get(key);
-      if (value == null) continue;
-      data[key] = value;
+    if (!lyricsOnly) {
+      for (final key in exportedKeys) {
+        final value = prefs.get(key);
+        if (value != null) data[key] = value;
+      }
     }
     return {
       'meta': {
         'format': _formatVersion,
+        'kind': lyricsOnly ? 'lyrics' : 'full',
         'createdAt': DateTime.now().toIso8601String(),
         'app': 'Constanza Músicas',
       },
       'data': data,
+      'lyrics': _lyricsPayload(songs),
     };
   }
 
-  /// Exporta para arquivo temporário e abre o sheet de partilha do sistema.
-  /// Retorna `true` se o arquivo foi gerado (independente de o usuário concluir
-  /// a partilha).
-  static Future<bool> exportAndShare() async {
-    try {
-      final payload = _buildPayload();
-      final json = const JsonEncoder.withIndent('  ').convert(payload);
+  /// Quantas letras guardadas existem (para mostrar no ecrã de backup).
+  static int lyricsCount() => LyricsService.allSongIds().length;
 
+  /// Exporta tudo (definições, coleção, momentos, estatísticas e letras).
+  static Future<bool> exportAndShare(List<Song> songs) =>
+      _export(songs, lyricsOnly: false);
+
+  /// Exporta só as letras (com sincronização e ajustes).
+  static Future<bool> exportLyricsAndShare(List<Song> songs) =>
+      _export(songs, lyricsOnly: true);
+
+  static Future<bool> _export(
+    List<Song> songs, {
+    required bool lyricsOnly,
+  }) async {
+    try {
+      final payload = _buildPayload(songs, lyricsOnly: lyricsOnly);
+      final json = jsonEncode(payload);
       final tmp = await getTemporaryDirectory();
       final stamp = DateTime.now()
           .toIso8601String()
           .replaceAll(':', '-')
           .split('.')
           .first;
-      final file = File('${tmp.path}/constanza-backup-$stamp.json');
+      final name = lyricsOnly ? 'constanza-letras' : 'constanza-backup';
+      final file = File('${tmp.path}/$name-$stamp.json');
       await file.writeAsString(json, flush: true);
-
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, mimeType: 'application/json')],
-          text: 'Backup Constanza Músicas — $stamp',
+          text: lyricsOnly
+              ? 'Letras Constanza Músicas — $stamp'
+              : 'Backup Constanza Músicas — $stamp',
         ),
       );
       return true;
@@ -86,30 +171,17 @@ class BackupService {
     }
   }
 
-  /// Tenta importar a partir de um arquivo no caminho informado. Retorna a
-  /// contagem de chaves restauradas, `null` se o formato é inválido, ou `-1`
-  /// se o arquivo não foi encontrado/legível.
-  static Future<int?> importFromPath(String path) async {
-    try {
-      final trimmed = path.trim().replaceAll('"', '');
-      if (trimmed.isEmpty) return -1;
-      final file = File(trimmed);
-      if (!await file.exists()) return -1;
-      final content = await file.readAsString();
-      return await importFromString(content);
-    } catch (e) {
-      debugPrint('[BackupService] importFromPath failed: $e');
-      return -1;
-    }
-  }
+  // ── Importar ───────────────────────────────────────────────
 
-  /// Tenta importar a partir de uma string JSON (ex.: vinda do clipboard ou
-  /// arquivo). Retorna a contagem de chaves restauradas ou `null` em caso de
-  /// formato inválido.
+  /// Restaura a partir do JSON. Devolve null se o formato é inválido.
   ///
-  /// Não substitui valores que não estejam presentes no payload — restauração
-  /// é aditiva por chave; valores existentes da chave são sobrescritos.
-  static Future<int?> importFromString(String jsonString) async {
+  /// Restauro aditivo por chave: o que não vem no ficheiro fica como está.
+  /// [songs] é a biblioteca deste aparelho, usada para reassociar letras e
+  /// momentos às músicas certas.
+  static Future<BackupRestoreResult?> importFromString(
+    String jsonString,
+    List<Song> songs,
+  ) async {
     try {
       final decoded = jsonDecode(jsonString);
       if (decoded is! Map<String, dynamic>) return null;
@@ -119,12 +191,16 @@ class BackupService {
       final format = meta['format'];
       if (format is! int || format > _formatVersion) return null;
 
+      final matcher = SongMatcher(songs);
       final prefs = SettingsStorageService.safePrefs;
       var restored = 0;
       for (final entry in data.entries) {
-        final key = entry.key;
-        if (!_exportedKeys.contains(key)) continue;
-        final value = entry.value;
+        final key = entry.key as String;
+        if (!exportedKeys.contains(key)) continue;
+        var value = entry.value;
+        if (key == 'constanza_moments' && value is String) {
+          value = remapMoments(value, matcher);
+        }
         if (value is String) {
           await prefs.setString(key, value);
         } else if (value is bool) {
@@ -143,10 +219,114 @@ class BackupService {
         }
         restored++;
       }
-      return restored;
+
+      var lyrics = 0;
+      var unmatched = 0;
+      final list = decoded['lyrics'];
+      if (list is List) {
+        for (final raw in list.whereType<Map>()) {
+          final id = matcher.resolve(
+            id: raw['id']?.toString(),
+            title: raw['title'] as String?,
+            artist: raw['artist'] as String?,
+            durationMs: raw['ms'] as int?,
+          );
+          if (id == null) {
+            unmatched++;
+            continue;
+          }
+          final lines = (raw['lines'] as List? ?? const [])
+              .whereType<Map>()
+              .map((e) => LyricLine.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+          if (lines.isEmpty) continue;
+          await LyricsService.save(id, lines);
+          final offset = raw['offset'];
+          if (offset is int) await LyricsService.saveOffsetMs(id, offset);
+          lyrics++;
+        }
+      }
+      return BackupRestoreResult(
+        settings: restored,
+        lyrics: lyrics,
+        lyricsUnmatched: unmatched,
+      );
     } catch (e) {
       debugPrint('[BackupService] import failed: $e');
       return null;
     }
+  }
+
+  /// Aponta cada momento para o ID da música neste aparelho.
+  @visibleForTesting
+  static String remapMoments(String raw, SongMatcher matcher) {
+    try {
+      final list = (jsonDecode(raw) as List).whereType<Map>().map((m) {
+        final copy = Map<String, dynamic>.from(m);
+        final id = matcher.resolve(
+          id: copy['songId']?.toString(),
+          title: copy['title'] as String?,
+          artist: copy['artist'] as String?,
+        );
+        if (id != null) copy['songId'] = id;
+        return copy;
+      }).toList();
+      return jsonEncode(list);
+    } catch (_) {
+      return raw;
+    }
+  }
+}
+
+/// Encontra a música deste aparelho que corresponde a uma do backup.
+///
+/// O ID do MediaStore só serve se for a mesma música (mesmo título); noutro
+/// aparelho o mesmo número aponta para outra faixa. Depois tenta
+/// título+artista e, com várias versões, a de duração mais próxima.
+@visibleForTesting
+class SongMatcher {
+  SongMatcher(List<Song> songs)
+    : _byId = {for (final s in songs) s.id: s},
+      _byKey = _group(songs);
+
+  final Map<String, Song> _byId;
+  final Map<String, List<Song>> _byKey;
+
+  static String _norm(String s) =>
+      s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+
+  static String _key(String title, String artist) =>
+      '${_norm(title)}|${_norm(artist)}';
+
+  static Map<String, List<Song>> _group(List<Song> songs) {
+    final m = <String, List<Song>>{};
+    for (final s in songs) {
+      (m[_key(s.title, s.artist)] ??= []).add(s);
+    }
+    return m;
+  }
+
+  /// ID local, ou null se a música não está neste aparelho. Sem biblioteca
+  /// carregada ou sem título no backup (v1), confia no ID original.
+  String? resolve({
+    String? id,
+    String? title,
+    String? artist,
+    int? durationMs,
+  }) {
+    if (title == null || title.isEmpty || _byId.isEmpty) return id;
+    final same = id == null ? null : _byId[id];
+    if (same != null && _norm(same.title) == _norm(title)) return id;
+    final candidates = _byKey[_key(title, artist ?? '')];
+    if (candidates == null || candidates.isEmpty) return null;
+    if (durationMs == null || candidates.length == 1) {
+      return candidates.first.id;
+    }
+    candidates.sort(
+      (a, b) => (a.duration.inMilliseconds - durationMs).abs().compareTo(
+        (b.duration.inMilliseconds - durationMs).abs(),
+      ),
+    );
+    return candidates.first.id;
   }
 }

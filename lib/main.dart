@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:constanza_player/presentation/widgets/default_player_flow.dart';
+import 'package:constanza_player/presentation/pages/idle/idle_player_page.dart';
 import 'dart:io' show Platform;
 
 import 'package:audio_service/audio_service.dart';
@@ -205,12 +206,27 @@ void main() async {
         );
       }
 
+      final container = ProviderContainer(
+        overrides: [audioHandlerProvider.overrideWithValue(audioHandler)],
+      );
       runApp(
-        ProviderScope(
-          overrides: [audioHandlerProvider.overrideWithValue(audioHandler)],
+        UncontrolledProviderScope(
+          container: container,
           child: const ConstanzaApp(),
         ),
       );
+
+      // Play/próxima/anterior num widget com o app limpo dos recentes: o
+      // nativo arrancou este motor sem ecrã. Restaura e toca daqui, fora da
+      // árvore de widgets.
+      if (Platform.isAndroid) {
+        unawaited(
+          WidgetService.runPendingMediaAction(
+            () =>
+                container.read(playerProvider.notifier).restorePlaybackState(),
+          ),
+        );
+      }
     },
     (error, stack) {
       // Captura erros globais não tratados (zona raiz).
@@ -497,7 +513,11 @@ class _ConstanzaAppState extends ConsumerState<ConstanzaApp>
               statusBarBrightness: dark ? Brightness.dark : Brightness.light,
               systemNavigationBarIconBrightness: icons,
             ),
-            child: child ?? const SizedBox.shrink(),
+            // Vigia de inatividade: abre o ecrã de repouso (se ligado).
+            child: IdleWatcher(
+              navigator: () => router.routerDelegate.navigatorKey.currentState,
+              child: child ?? const SizedBox.shrink(),
+            ),
           );
         }
         return ValueListenableBuilder<bool>(

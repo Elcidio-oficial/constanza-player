@@ -19,6 +19,10 @@ import 'package:constanza_player/services/audio_analysis_service.dart';
 import 'package:constanza_player/presentation/pages/now_playing/now_playing_page.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
+import 'package:constanza_player/presentation/providers/moments_provider.dart';
+import 'package:constanza_player/services/listening_stats_service.dart';
 
 // ── Part files ──
 part 'parts/now_playing_hero.dart';
@@ -26,6 +30,7 @@ part 'parts/premium_song_card.dart';
 part 'parts/stats_bar.dart';
 part 'parts/song_card.dart';
 part 'parts/minor_widgets.dart';
+part 'parts/spotlight.dart';
 
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
@@ -199,9 +204,12 @@ class HomePage extends ConsumerWidget {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.lg),
-              FilledButton.tonal(
-                onPressed: () => context.push('/folders'),
-                child: Text(l10n.libraryFolderPicker),
+              TutorialAnchor(
+                id: TutorialAnchors.homePickFolders,
+                child: FilledButton.tonal(
+                  onPressed: () => context.push('/folders'),
+                  child: Text(l10n.libraryFolderPicker),
+                ),
               ),
             ],
           ),
@@ -323,6 +331,7 @@ class HomePage extends ConsumerWidget {
             ),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
               child: Row(
                 children: [
                   if (favSongs.isNotEmpty) ...[
@@ -390,22 +399,6 @@ class HomePage extends ConsumerWidget {
                   ),
                   const SizedBox(width: AppSpacing.xs),
                   _QuickChip(
-                    icon: Icons.auto_awesome_rounded,
-                    label: l10n.recapTitle,
-                    onTap: () => context.push('/recap'),
-                    colors: colors,
-                    theme: theme,
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  _QuickChip(
-                    icon: Icons.bookmarks_rounded,
-                    label: l10n.momentsTitle,
-                    onTap: () => context.push('/moments'),
-                    colors: colors,
-                    theme: theme,
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  _QuickChip(
                     icon: Icons.bar_chart_rounded,
                     label: l10n.homeQuickStatistics,
                     onTap: () => context.push('/statistics'),
@@ -426,115 +419,128 @@ class HomePage extends ConsumerWidget {
           ),
         ),
 
+        // ─── RETROSPETIVA + MOMENTOS ──────────────────────────
+        const SliverToBoxAdapter(
+          child: TutorialAnchor(
+            id: TutorialAnchors.homeSpotlight,
+            child: HomeSpotlight(),
+          ),
+        ),
+
         // ─── SHUFFLE HERO ─────────────────────────────────────
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              AppSpacing.sm,
-              AppSpacing.md,
-              AppSpacing.sm,
-            ),
-            child: GestureDetector(
-              onTap: () {
-                if (songs.isNotEmpty) {
-                  ref
-                      .read(playerProvider.notifier)
-                      .playSong(songs.first, queue: songs, shuffle: true);
-                }
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.md,
-                ),
-                decoration: colors.isLight
-                    ? colors.lightCard(
-                        borderRadius: BorderRadius.circular(
-                          AppSpacing.radiusLg,
-                        ),
-                        tint: 0.04,
-                      )
-                    : BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            colors.primary.withValues(alpha: 0.22),
-                            colors.tertiary.withValues(alpha: 0.12),
-                            colors.primary.withValues(alpha: 0.06),
+          child: TutorialAnchor(
+            id: TutorialAnchors.homeShuffle,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.md,
+                AppSpacing.sm,
+              ),
+              child: GestureDetector(
+                onTap: () {
+                  if (songs.isNotEmpty) {
+                    ref
+                        .read(playerProvider.notifier)
+                        .playSong(songs.first, queue: songs, shuffle: true);
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.md,
+                  ),
+                  decoration: colors.isLight
+                      ? colors.lightCard(
+                          borderRadius: BorderRadius.circular(
+                            AppSpacing.radiusLg,
+                          ),
+                          tint: 0.04,
+                        )
+                      : BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              colors.primary.withValues(alpha: 0.22),
+                              colors.tertiary.withValues(alpha: 0.12),
+                              colors.primary.withValues(alpha: 0.06),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(
+                            AppSpacing.radiusLg,
+                          ),
+                          border: Border.all(
+                            color: colors.primary.withValues(alpha: 0.2),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: colors.primary.withValues(alpha: 0.15),
+                              blurRadius: 20,
+                              offset: const Offset(0, 8),
+                            ),
                           ],
                         ),
-                        borderRadius: BorderRadius.circular(
-                          AppSpacing.radiusLg,
-                        ),
-                        border: Border.all(
-                          color: colors.primary.withValues(alpha: 0.2),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: colors.primary.withValues(alpha: 0.15),
-                            blurRadius: 20,
-                            offset: const Offset(0, 8),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [colors.primary, colors.tertiary],
                           ),
-                        ],
-                      ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [colors.primary, colors.tertiary],
-                        ),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: colors.primary.withValues(alpha: 0.4),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.shuffle_rounded,
-                        color: colors.onPrimary,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            AppLocalizations.of(context).homeShuffleAllTitle,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: colors.onSurface,
-                              fontWeight: FontWeight.w500,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: colors.primary.withValues(alpha: 0.4),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
                             ),
-                          ),
-                          Text(
-                            AppLocalizations.of(context).homeShuffleAllSubtitle(
-                              songs.length,
-                              durationLabel,
-                            ),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.fadedText(0.45),
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
+                        child: Icon(
+                          Icons.shuffle_rounded,
+                          color: colors.onPrimary,
+                          size: 22,
+                        ),
                       ),
-                    ),
-                    Icon(
-                      Icons.play_arrow_rounded,
-                      color: colors.primary.withValues(alpha: 0.6),
-                      size: 26,
-                    ),
-                  ],
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              AppLocalizations.of(context).homeShuffleAllTitle,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: colors.onSurface,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            Text(
+                              AppLocalizations.of(
+                                context,
+                              ).homeShuffleAllSubtitle(
+                                songs.length,
+                                durationLabel,
+                              ),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.fadedText(0.45),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.play_arrow_rounded,
+                        color: colors.primary.withValues(alpha: 0.6),
+                        size: 26,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -772,6 +778,7 @@ class HomePage extends ConsumerWidget {
               sectionIndex: sectionIdx++,
               icon: Icons.album_rounded,
               onSeeAll: () => context.push('/albums'),
+              seeAllAnchor: 'home.albums',
             ),
           ),
           SliverToBoxAdapter(

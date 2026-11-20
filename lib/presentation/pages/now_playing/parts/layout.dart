@@ -347,6 +347,40 @@ class _Header extends ConsumerWidget {
                     );
                   },
                 ),
+                // ── Repetição A-B (os pontos escolhem-se na linha) ──
+                Consumer(
+                  builder: (_, cRef, __) {
+                    final ab = cRef.watch(abRepeatProvider);
+                    final on = ab.active && ab.songId == currentSong.id;
+                    return ListTile(
+                      leading: Icon(
+                        Icons.repeat_one_on_rounded,
+                        color: on
+                            ? colors.primary
+                            : colors.onSurface.withValues(alpha: 0.7),
+                      ),
+                      title: Text(
+                        AppLocalizations.of(context).abRepeatLabel,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      trailing: on
+                          ? Text(
+                              '${PlayerState.formatTime(ab.a!)} – ${PlayerState.formatTime(ab.b!)}',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.primary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            )
+                          : null,
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        _showAbSheet(context, ref, colors.primary);
+                      },
+                    );
+                  },
+                ),
                 ListTile(
                   leading: Icon(
                     Icons.playlist_play_rounded,

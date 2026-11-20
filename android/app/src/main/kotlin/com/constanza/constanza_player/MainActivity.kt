@@ -5,14 +5,18 @@ package com.constanza.constanza_player
 // audio_service usa internamente (validado em AudioServicePlugin.java:315).
 // Se usar FlutterActivity ou FlutterFragmentActivity simples, o plugin
 // detecta um "wrong engine" e lança PlatformException ao iniciar.
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
+import com.ryanheise.audioservice.AudioService
 import com.ryanheise.audioservice.AudioServiceFragmentActivity
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
 import io.flutter.embedding.engine.FlutterEngine
@@ -53,6 +57,7 @@ class MainActivity : AudioServiceFragmentActivity() {
         requestHighestRefreshRate()
         // Sinaliza ao trampolim que o engine está vivo/atado (ver [AudioOpenSupport.mainAlive]).
         AudioOpenSupport.mainAlive = true
+        keepAudioServiceBound(applicationContext)
         captureDeepLink(intent)
         captureOpenIntent(intent)
         maybeShowFloatingEarly()
@@ -78,7 +83,66 @@ class MainActivity : AudioServiceFragmentActivity() {
         // Engine deixa de estar atado a uma activity: o trampolim deve reencaminhar
         // (não empurrar para um motor detached) até a MainActivity renascer.
         AudioOpenSupport.mainAlive = false
+        if (screenOffRegistered) {
+            try { applicationContext.unregisterReceiver(screenOffReceiver) } catch (_: Exception) {}
+            screenOffRegistered = false
+        }
         super.onDestroy()
+    }
+
+    // ── Ecrã de repouso ao desligar o ecrã ─────────────────────────────
+    //
+    // Ligado pelo Dart ("setIdleOnScreenOff") só com a opção ativa e uma
+    // música carregada. Ao apagar-se o ecrã, a app passa a mostrar-se por
+    // cima do bloqueio e abre o ecrã de repouso — ao voltar a ligar o ecrã
+    // é isso que aparece. Fechá-lo ("idleClosed") devolve o bloqueio normal.
+
+    private var screenChannel: MethodChannel? = null
+    private var idleOnScreenOff = false
+    private var screenOffRegistered = false
+
+    private val screenOffReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Intent.ACTION_SCREEN_OFF || !idleOnScreenOff) return
+            setOverLockScreen(true)
+            screenChannel?.invokeMethod("openIdle", null)
+            // Traz a task para a frente (fica por baixo do bloqueio até o
+            // ecrã voltar a ligar). Em segundo plano o Android só o permite
+            // com a permissão de sobreposição concedida.
+            try {
+                startActivity(
+                    Intent(applicationContext, MainActivity::class.java)
+                        .addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                        ),
+                )
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun setIdleOnScreenOff(on: Boolean) {
+        idleOnScreenOff = on
+        if (on && !screenOffRegistered) {
+            applicationContext.registerReceiver(
+                screenOffReceiver,
+                android.content.IntentFilter(Intent.ACTION_SCREEN_OFF),
+            )
+            screenOffRegistered = true
+        }
+        if (!on) setOverLockScreen(false)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setOverLockScreen(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(on)
+        } else if (on) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -285,18 +349,24 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        flutterEngine.plugins.add(AudioEffectsPlugin())
-        flutterEngine.plugins.add(MediaNotificationPlugin())
-        flutterEngine.plugins.add(MediaTagPlugin())
-        flutterEngine.plugins.add(AudioAnalysisPlugin())
+        // Plugins do app + cache do engine para os widgets chegarem ao Dart.
+        // Se o motor já veio de um arranque sem ecrã, os plugins repetidos são
+        // ignorados pelo Flutter.
+        AppEngine.configure(flutterEngine)
 
-        // Cacheia o engine para que BroadcastReceivers (widgets) possam
-        // invocar métodos no Dart enquanto o app/processo estiver vivo.
-        FlutterEngineCache.getInstance().put(WidgetConstants.FLUTTER_ENGINE_ID, flutterEngine)
-
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.constanza.screen")
+        val screen = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.constanza.screen")
+        screenChannel = screen
+        screen
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "setIdleOnScreenOff" -> {
+                        setIdleOnScreenOff(call.argument<Boolean>("on") == true)
+                        result.success(null)
+                    }
+                    "idleClosed" -> {
+                        setOverLockScreen(false)
+                        result.success(null)
+                    }
                     "keepOn" -> {
                         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         result.success(null)
@@ -305,47 +375,24 @@ class MainActivity : AudioServiceFragmentActivity() {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         result.success(null)
                     }
+                    // Brilho só desta janela (0..1); negativo volta ao do sistema.
+                    "setBrightness" -> {
+                        val v = (call.argument<Double>("value") ?: -1.0).toFloat()
+                        val lp = window.attributes
+                        lp.screenBrightness =
+                            if (v < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                            else v.coerceIn(0.01f, 1f)
+                        window.attributes = lp
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WidgetConstants.WIDGET_CHANNEL)
             .setMethodCallHandler { call, result ->
+                if (AppEngine.handleWidgetCall(applicationContext, call, result)) return@setMethodCallHandler
                 when (call.method) {
-                    "updateLyricWidget" -> {
-                        // Só a letra mudou: atualiza apenas o widget Letra.
-                        getSharedPreferences(WidgetConstants.PREFS, Context.MODE_PRIVATE).edit().apply {
-                            putString(WidgetConstants.KEY_LYRIC_PREV, call.argument("prev") ?: "")
-                            putString(WidgetConstants.KEY_LYRIC_CUR, call.argument("cur") ?: "")
-                            putString(WidgetConstants.KEY_LYRIC_NEXT, call.argument("next") ?: "")
-                            apply()
-                        }
-                        // Troca animada (ViewFlipper) em vez de redesenhar tudo.
-                        WidgetLyricsProvider.pushLine(this@MainActivity)
-                        result.success(null)
-                    }
-                    "updateWidget" -> {
-                        val prefs = getSharedPreferences(WidgetConstants.PREFS, Context.MODE_PRIVATE)
-                        prefs.edit().apply {
-                            putString(WidgetConstants.KEY_TITLE,        call.argument("title"))
-                            putString(WidgetConstants.KEY_ARTIST,       call.argument("artist"))
-                            putBoolean(WidgetConstants.KEY_IS_PLAYING,  call.argument("isPlaying") ?: false)
-                            putBoolean(WidgetConstants.KEY_IS_FAVORITE, call.argument("isFavorite") ?: false)
-                            putInt(WidgetConstants.KEY_REPEAT_MODE,     call.argument("repeatMode") ?: 0)
-                            call.argument<String>("artworkPath")?.let { putString(WidgetConstants.KEY_ARTWORK_PATH, it) }
-                            apply()
-                        }
-                        MusicWidgetProvider.updateAllWidgets(this@MainActivity)
-                        WidgetLargeProvider.updateAllWidgets(this@MainActivity)
-                        WidgetMediumSearchProvider.updateAllWidgets(this@MainActivity)
-                        WidgetCapsuleProvider.updateAllWidgets(this@MainActivity)
-                        WidgetRecommendationProvider.updateAllWidgets(this@MainActivity)
-                        WidgetRecommendedProvider.updateAllWidgets(this@MainActivity)
-                        WidgetLyricsProvider.updateAllWidgets(this@MainActivity)
-                        // Mesma fonte de dados alimenta o leitor flutuante.
-                        FloatingPlayerManager.refresh(this@MainActivity)
-                        result.success(null)
-                    }
                     "consumePendingRoute" -> {
                         val r = pendingRoute
                         pendingRoute = null
@@ -478,6 +525,31 @@ class MainActivity : AudioServiceFragmentActivity() {
      *  overlay para não se sobrepor à própria UI. */
     private fun onForegroundResume() {
         FloatingPlayerManager.hide()
+    }
+
+    companion object {
+        private var audioServiceConnection: ServiceConnection? = null
+
+        /** Mantém o AudioService ligado enquanto o processo viver. Sem isto, ao
+         *  sair do app com a música em pausa o audio_service desliga-se do
+         *  serviço, este é destruído e leva o motor Flutter consigo — os botões
+         *  dos widgets e do leitor flutuante deixavam de fazer efeito até o app
+         *  voltar a ser aberto. */
+        private fun keepAudioServiceBound(context: Context) {
+            if (audioServiceConnection != null) return
+            val conn = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName?, service: IBinder?) {}
+                override fun onServiceDisconnected(name: ComponentName?) {}
+            }
+            val intent = Intent("android.media.browse.MediaBrowserService")
+                .setComponent(ComponentName(context, AudioService::class.java))
+            try {
+                if (context.bindService(intent, conn, Context.BIND_AUTO_CREATE)) {
+                    audioServiceConnection = conn
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     // Nota: NÃO removemos a chave WidgetConstants.FLUTTER_ENGINE_ID no onDestroy.

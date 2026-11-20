@@ -40,8 +40,9 @@ class ListeningStatsService {
       '${d.year}-${d.month.toString().padLeft(2, '0')}';
 
   static Map<String, dynamic> _month(DateTime d) {
-    final m = _data.putIfAbsent(monthKey(d), () => <String, dynamic>{})
-        as Map<String, dynamic>;
+    final m =
+        _data.putIfAbsent(monthKey(d), () => <String, dynamic>{})
+            as Map<String, dynamic>;
     m.putIfAbsent('p', () => <String, dynamic>{});
     m.putIfAbsent('ms', () => <String, dynamic>{});
     m.putIfAbsent('s', () => <String, dynamic>{});
@@ -118,7 +119,9 @@ class ListeningStatsService {
   }
 
   /// Retrospetiva de um mês, ou null se nesse mês não se ouviu nada.
-  static MonthRecap? recap(DateTime month) {
+  /// [withTopLine] false salta a frase do mês (lê as letras de até 60
+  /// músicas) — para resumos rápidos como o cartão da Home.
+  static MonthRecap? recap(DateTime month, {bool withTopLine = true}) {
     final raw = _data[monthKey(month)] as Map<String, dynamic>?;
     if (raw == null) return null;
     final plays = (raw['p'] as Map<String, dynamic>? ?? {}).map(
@@ -134,19 +137,20 @@ class ListeningStatsService {
     String artistOf(String id) => (meta[id] as List?)?.last as String? ?? '';
 
     final ids = {...plays.keys, ...ms.keys};
-    final songs = [
-      for (final id in ids)
-        RecapSong(
-          id: id,
-          title: titleOf(id),
-          artist: artistOf(id),
-          plays: plays[id] ?? 0,
-          listened: Duration(milliseconds: ms[id] ?? 0),
-        ),
-    ]..sort((a, b) {
-        final c = b.plays.compareTo(a.plays);
-        return c != 0 ? c : b.listened.compareTo(a.listened);
-      });
+    final songs =
+        [
+          for (final id in ids)
+            RecapSong(
+              id: id,
+              title: titleOf(id),
+              artist: artistOf(id),
+              plays: plays[id] ?? 0,
+              listened: Duration(milliseconds: ms[id] ?? 0),
+            ),
+        ]..sort((a, b) {
+          final c = b.plays.compareTo(a.plays);
+          return c != 0 ? c : b.listened.compareTo(a.listened);
+        });
 
     // Artistas pelo tempo ouvido (é o que melhor diz "quem ouviste mais").
     final byArtist = <String, RecapArtist>{};
@@ -174,7 +178,7 @@ class ListeningStatsService {
       artists: artists,
       totalListened: songs.fold(Duration.zero, (t, s) => t + s.listened),
       totalPlays: songs.fold(0, (t, s) => t + s.plays),
-      topLine: _topLine(songs),
+      topLine: withTopLine ? _topLine(songs) : null,
     );
   }
 
@@ -190,7 +194,10 @@ class ListeningStatsService {
       for (final line in LyricsService.load(s.id)) {
         final text = line.text.trim();
         if (text.length < 8) continue;
-        final norm = text.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N} ]', unicode: true), '');
+        final norm = text.toLowerCase().replaceAll(
+          RegExp(r'[^\p{L}\p{N} ]', unicode: true),
+          '',
+        );
         if (norm.trim().isEmpty) continue;
         counts[norm] = (counts[norm] ?? 0) + s.plays;
         original.putIfAbsent(norm, () => text);
@@ -240,7 +247,11 @@ class RecapArtist {
 }
 
 class RecapLine {
-  const RecapLine({required this.text, required this.times, required this.song});
+  const RecapLine({
+    required this.text,
+    required this.times,
+    required this.song,
+  });
   final String text;
   final int times;
   final RecapSong song;

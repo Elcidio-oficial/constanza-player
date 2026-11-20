@@ -217,7 +217,9 @@ class EqualizerPage extends ConsumerWidget {
                     min: 3,
                     max: 20,
                     divisions: 17,
-                    displayValue: l10n.eqRotationValue(s.rotationSeconds.round()),
+                    displayValue: l10n.eqRotationValue(
+                      s.rotationSeconds.round(),
+                    ),
                     onChanged: notifier.setRotationSeconds,
                     accent: accent,
                   ),
@@ -336,9 +338,7 @@ class _GraphicEq extends StatelessWidget {
                         : '${b > 0 ? '+' : ''}${b.toStringAsFixed(b.abs() < 10 ? 1 : 0)}',
                     textAlign: TextAlign.center,
                     style: small?.copyWith(
-                      color: b.abs() < 0.05
-                          ? colors.fadedText(0.35)
-                          : accent,
+                      color: b.abs() < 0.05 ? colors.fadedText(0.35) : accent,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

@@ -4,6 +4,7 @@ import 'package:audiotags/audiotags.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:constanza_player/core/constants/audio_formats.dart';
 import 'package:constanza_player/domain/entities/song.dart';
 import 'package:constanza_player/domain/entities/album.dart';
 import 'package:constanza_player/domain/entities/artist.dart';
@@ -18,18 +19,7 @@ import 'scan_crash_guard.dart';
 /// - artwork: lida direto das tags embedded; fallback para folder.jpg/cover.png.
 /// - Sem MediaStore: precisa de pastas configuradas pelo usuário.
 class WindowsFileBackend implements MediaLibraryBackend {
-  static const _audioExtensions = {
-    '.mp3',
-    '.flac',
-    '.m4a',
-    '.aac',
-    '.ogg',
-    '.opus',
-    '.wav',
-    '.wma',
-    '.alac',
-    '.aiff',
-  };
+  static const _audioExtensions = AudioFormats.all;
 
   // Cache em memória após primeiro scan — evita re-ler todas as tags
   // em cada navegação entre Songs/Albums/Artists.

@@ -68,9 +68,14 @@ android {
 }
 
 dependencies {
-    val exoplayerVersion = "1.4.1"
+    val exoplayerVersion = "1.5.0"
     implementation("androidx.media3:media3-exoplayer:$exoplayerVersion")
     implementation("androidx.media3:media3-exoplayer-dash:$exoplayerVersion")
     implementation("androidx.media3:media3-exoplayer-hls:$exoplayerVersion")
     implementation("androidx.media3:media3-exoplayer-smoothstreaming:$exoplayerVersion")
+    // Constanza: descodificador FFmpeg (build Jellyfin, .so alinhadas a 16 KB)
+    // usado quando o aparelho não tem codec nativo — ALAC, AC-3/E-AC-3, DTS,
+    // MP2, WMA/APE/WavPack/TTA dentro de MKA, etc. A versão tem de bater com a
+    // do media3 acima.
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:$exoplayerVersion+1")
 }

@@ -29,7 +29,8 @@ class WidgetRecommendationProvider : BaseWidgetProvider() {
         val views = responsiveViews(context, mgr, widgetId, layoutRes, R.layout.widget_recommendation_compact) { views, _ ->
             views.setTextViewText(R.id.widget_title, title)
             views.setTextViewText(R.id.widget_artist, artist)
-            views.setImageViewResource(R.id.widget_play_pause, playPauseRes)
+            setPlayPauseClassic(context, views, playPauseRes, artwork)
+            styleControls(context, views, isPlaying, false, false)
             if (artwork != null) views.setImageViewBitmap(R.id.widget_artwork, artwork)
 
             views.setOnClickPendingIntent(R.id.widget_play_pause, pendingIntent(context, WidgetConstants.ACTION_PLAY_PAUSE, 50))

@@ -8,6 +8,12 @@ object WidgetConstants {
     const val KEY_ARTWORK_PATH = "widget_artwork_path"
     const val KEY_IS_FAVORITE = "widget_is_favorite"
     const val KEY_REPEAT_MODE = "widget_repeat_mode" // 0=off, 1=all, 2=one
+    // Estilo dos botões (0 = clássico, ícones do layout) e imagens por botão.
+    const val KEY_CONTROL_STYLE = "widget_control_style"
+    const val KEY_CONTROL_PLAY  = "widget_control_play"
+    const val KEY_CONTROL_PAUSE = "widget_control_pause"
+    const val KEY_CONTROL_PREV  = "widget_control_prev"
+    const val KEY_CONTROL_NEXT  = "widget_control_next"
     const val KEY_LYRIC_PREV = "widget_lyric_prev"
     const val KEY_LYRIC_CUR = "widget_lyric_cur"
     const val KEY_LYRIC_NEXT = "widget_lyric_next"
@@ -26,6 +32,11 @@ object WidgetConstants {
     const val ACTION_OPEN_LYRICS       = "com.constanza.constanza_player.WIDGET_OPEN_LYRICS"
 
     const val EXTRA_DEEPLINK_ROUTE = "deeplink_route"
+
+    /** Play/próxima/anterior pedido num widget com o processo morto (app limpo
+     *  dos recentes). O motor arranca sem ecrã ([AppEngine.startHeadless]) e o
+     *  Dart executa a ação depois de restaurar a última música. */
+    const val KEY_PENDING_MEDIA_ACTION = "widget_pending_media_action"
 
     const val FLUTTER_ENGINE_ID = "constanza_main_engine"
     const val WIDGET_CHANNEL    = "com.constanza.constanza_player/widget"

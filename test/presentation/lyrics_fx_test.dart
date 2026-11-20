@@ -59,7 +59,9 @@ void main() {
     test('escurece no claro e clareia no escuro', () {
       const c = Color(0xFFFFC857);
       expect(
-        HSLColor.fromColor(LyricsStyle.ensureContrast(c, dark: false)).lightness,
+        HSLColor.fromColor(
+          LyricsStyle.ensureContrast(c, dark: false),
+        ).lightness,
         lessThanOrEqualTo(0.42 + 1e-6),
       );
       expect(
@@ -92,14 +94,16 @@ void main() {
                         SizedBox(
                           width: 300,
                           child: LyricLineFx(
-                            text: 'Linha número $i com várias palavras para quebrar',
+                            text:
+                                'Linha número $i com várias palavras para quebrar',
                             offset: i - current,
                             style: LyricsStyle(motion: motion, effect: effect),
                             baseColor: Colors.white,
                             focusColor: Colors.amber,
                             fontSize: 22,
                             clock: i == current ? clock : null,
-                            progressOf: (p) => (p.inMilliseconds / 2000).clamp(0.0, 1.0),
+                            progressOf: (p) =>
+                                (p.inMilliseconds / 2000).clamp(0.0, 1.0),
                             pulseOf: (p) => 0.5,
                           ),
                         ),

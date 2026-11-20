@@ -75,7 +75,10 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
       final texts = (m['texts'] as List).cast<String>();
       // Só vale se a letra não mudou entretanto.
       if (texts.length != _texts.length ||
-          !List.generate(texts.length, (i) => texts[i] == _texts[i]).every((b) => b)) {
+          !List.generate(
+            texts.length,
+            (i) => texts[i] == _texts[i],
+          ).every((b) => b)) {
         return;
       }
       final stamps = [
@@ -168,7 +171,8 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
 
   /// Tempo da música agora, em tempo da letra, já sem o atraso do dedo.
   Duration _stampNow() {
-    final music = _clock.value - Duration(milliseconds: (_latencyMs * _speed).round());
+    final music =
+        _clock.value - Duration(milliseconds: (_latencyMs * _speed).round());
     final ms = music.inMilliseconds + _offsetMs;
     return Duration(milliseconds: ms < 0 ? 0 : ms);
   }
@@ -208,7 +212,8 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
       _stamps[i] = old;
       _idx = i;
       _lastStamped = _history.isEmpty ? -1 : _history.last.$1;
-    }); _saveDraft();
+    });
+    _saveDraft();
     _seekBefore(i);
     WidgetsBinding.instance.addPostFrameCallback((_) => _centerOn(i));
   }
@@ -247,7 +252,8 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
     if (t == null) return;
     HapticFeedback.selectionClick();
     final ms = (t.inMilliseconds + deltaMs).clamp(0, 1 << 30);
-    setState(() => _stamps[_lastStamped] = Duration(milliseconds: ms)); _saveDraft();
+    setState(() => _stamps[_lastStamped] = Duration(milliseconds: ms));
+    _saveDraft();
   }
 
   void _cycleSpeed() {
@@ -309,7 +315,10 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
       if (current.length == ts.length) {
         await LyricsService.save(id, [
           for (var i = 0; i < ts.length; i++)
-            current[i].copyWith(timestamp: ts[i], clearTimestamp: ts[i] == null),
+            current[i].copyWith(
+              timestamp: ts[i],
+              clearTimestamp: ts[i] == null,
+            ),
         ]);
       }
     } else {
@@ -327,12 +336,15 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
   /// vê o resultado de imediato na tela de letras.
   Future<void> _reviewAndClose() async {
     await _commit();
-    final first = ref.read(lyricsProvider).lines.firstWhere(
-      (l) => l.isSynced,
-      orElse: () => const LyricLine(text: ''),
-    );
+    final first = ref
+        .read(lyricsProvider)
+        .lines
+        .firstWhere((l) => l.isSynced, orElse: () => const LyricLine(text: ''));
     if (first.timestamp != null) {
-      final t = first.timestamp! - Duration(milliseconds: _offsetMs) - const Duration(seconds: 2);
+      final t =
+          first.timestamp! -
+          Duration(milliseconds: _offsetMs) -
+          const Duration(seconds: 2);
       ref.read(playerProvider.notifier).seek(t.isNegative ? Duration.zero : t);
     }
     if (!ref.read(playerProvider).isPlaying) {
@@ -398,9 +410,14 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
     final l10n = AppLocalizations.of(context);
     final focus = ref
         .watch(lyricsStyleProvider)
-        .resolveFocus(colors, artwork: ref.watch(artworkPaletteProvider)?.vibrant);
+        .resolveFocus(
+          colors,
+          artwork: ref.watch(artworkPaletteProvider)?.vibrant,
+        );
     final waveform = ref.watch(
-      waveformProvider(ref.watch(playerProvider.select((s) => s.currentSong?.uri)) ?? ''),
+      waveformProvider(
+        ref.watch(playerProvider.select((s) => s.currentSong?.uri)) ?? '',
+      ),
     );
     final isPlaying = ref.watch(playerProvider.select((s) => s.isPlaying));
     final done = _idx >= _texts.length;
@@ -441,7 +458,9 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
                 children: [
                   Text(
                     l10n.lyricsStudioTitle,
-                    style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   Text(
                     '$stampedCount / ${_texts.length}',
@@ -455,7 +474,10 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
               actions: [
                 TextButton(
                   onPressed: _close,
-                  child: Text(l10n.lyricsQuickSyncDone, style: TextStyle(color: focus)),
+                  child: Text(
+                    l10n.lyricsQuickSyncDone,
+                    style: TextStyle(color: focus),
+                  ),
                 ),
               ],
             ),
@@ -479,24 +501,41 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
     );
   }
 
-  Widget _buildList(ThemeData theme, ColorScheme colors, Color focus, AppLocalizations l10n) {
+  Widget _buildList(
+    ThemeData theme,
+    ColorScheme colors,
+    Color focus,
+    AppLocalizations l10n,
+  ) {
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (r) => const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Colors.transparent, Colors.black, Colors.black, Colors.transparent],
+        colors: [
+          Colors.transparent,
+          Colors.black,
+          Colors.black,
+          Colors.transparent,
+        ],
         stops: [0, 0.08, 0.9, 1],
       ).createShader(r),
       child: ListView(
         controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 24, AppSpacing.lg, 120),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          24,
+          AppSpacing.lg,
+          120,
+        ),
         children: [
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.md),
             child: Text(
               l10n.lyricsStudioJumpHint,
-              style: theme.textTheme.labelSmall?.copyWith(color: colors.fadedText(0.4)),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.fadedText(0.4),
+              ),
             ),
           ),
           for (var i = 0; i < _texts.length; i++)
@@ -527,17 +566,24 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
     bool isPlaying,
     bool done,
   ) {
-    final onFocus = ThemeData.estimateBrightnessForColor(focus) == Brightness.dark
+    final onFocus =
+        ThemeData.estimateBrightnessForColor(focus) == Brightness.dark
         ? Colors.white
         : Colors.black;
     final nextText = done ? l10n.lyricsStudioAllDone : _texts[_idx];
     final after = !done && _idx + 1 < _texts.length ? _texts[_idx + 1] : null;
-    String fmtSpeed(double s) => '${s.toStringAsFixed(s == 1 ? 0 : 2).replaceAll('.', ',')}×';
+    String fmtSpeed(double s) =>
+        '${s.toStringAsFixed(s == 1 ? 0 : 2).replaceAll('.', ',')}×';
 
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.md),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.sm,
+          AppSpacing.md,
+          AppSpacing.md,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -553,10 +599,13 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
                 ),
                 const Spacer(),
                 _RoundBtn(
-                  icon: isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  icon: isPlaying
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
                   big: true,
                   color: focus,
-                  onTap: () => ref.read(playerProvider.notifier).togglePlayPause(),
+                  onTap: () =>
+                      ref.read(playerProvider.notifier).togglePlayPause(),
                 ),
                 const Spacer(),
                 _PillBtn(
@@ -627,13 +676,18 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
                   );
                 },
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 16,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        done ? l10n.lyricsStudioReview.toUpperCase() : l10n.lyricsStudioTap,
+                        done
+                            ? l10n.lyricsStudioReview.toUpperCase()
+                            : l10n.lyricsStudioTap,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: onFocus.withValues(alpha: 0.7),
                           fontWeight: FontWeight.w800,
@@ -646,7 +700,10 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
                         transitionBuilder: (c, a) => FadeTransition(
                           opacity: a,
                           child: SlideTransition(
-                            position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(a),
+                            position: Tween(
+                              begin: const Offset(0, 0.25),
+                              end: Offset.zero,
+                            ).animate(a),
                             child: c,
                           ),
                         ),
@@ -697,7 +754,9 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
                             '${l10n.lyricsStudioNudge} · ${_stamps[_lastStamped] == null ? '--' : LyricLine(timestamp: _stamps[_lastStamped], text: '').formattedTimestamp}',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: colors.fadedText(0.6),
-                              fontFeatures: const [ui.FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                ui.FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                           IconButton(
@@ -776,7 +835,9 @@ class _StudioRow extends StatelessWidget {
                       ? colors.onSurface.withValues(alpha: 0.2)
                       : justStamped
                       ? focus
-                      : focus.withValues(alpha: state == _RowState.past ? 0.75 : 0.45),
+                      : focus.withValues(
+                          alpha: state == _RowState.past ? 0.75 : 0.45,
+                        ),
                 ),
                 child: Text(stampText),
               ),
@@ -872,7 +933,9 @@ class _TimeLanePainter extends CustomPainter {
     final mid = size.height / 2;
 
     // Energia: barras a cada 80 ms.
-    final bar = Paint()..strokeCap = StrokeCap.round..strokeWidth = 2.4;
+    final bar = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2.4;
     if (pulseAt != null) {
       final start = now - _windowMs - (now % 80);
       for (var t = start; t <= now + _windowMs; t += 80) {
@@ -886,7 +949,11 @@ class _TimeLanePainter extends CustomPainter {
       }
     } else {
       bar.color = base.withValues(alpha: 0.1);
-      canvas.drawLine(Offset(0, mid), Offset(size.width, mid), bar..strokeWidth = 1);
+      canvas.drawLine(
+        Offset(0, mid),
+        Offset(size.width, mid),
+        bar..strokeWidth = 1,
+      );
     }
 
     // Marcas (tempo da letra → tempo da música).
@@ -913,7 +980,10 @@ class _TimeLanePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TimeLanePainter old) =>
-      old.stamps != stamps || old.focus != focus || old.offsetMs != offsetMs || old.pulseAt != pulseAt;
+      old.stamps != stamps ||
+      old.focus != focus ||
+      old.offsetMs != offsetMs ||
+      old.pulseAt != pulseAt;
 }
 
 class _RipplePainter extends CustomPainter {
@@ -956,7 +1026,9 @@ class _RoundBtn extends StatelessWidget {
     final size = big ? 58.0 : 44.0;
     final fill = color ?? colors.onSurface.withValues(alpha: 0.07);
     final fg = color != null
-        ? (ThemeData.estimateBrightnessForColor(color!) == Brightness.dark ? Colors.white : Colors.black)
+        ? (ThemeData.estimateBrightnessForColor(color!) == Brightness.dark
+              ? Colors.white
+              : Colors.black)
         : colors.onSurface.withValues(alpha: onTap == null ? 0.25 : 0.85);
     final btn = Material(
       color: fill,
@@ -994,7 +1066,9 @@ class _PillBtn extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Material(
-      color: active ? accent.withValues(alpha: 0.18) : colors.onSurface.withValues(alpha: 0.07),
+      color: active
+          ? accent.withValues(alpha: 0.18)
+          : colors.onSurface.withValues(alpha: 0.07),
       borderRadius: BorderRadius.circular(22),
       child: InkWell(
         borderRadius: BorderRadius.circular(22),
@@ -1004,14 +1078,22 @@ class _PillBtn extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16, color: active ? accent : colors.onSurface.withValues(alpha: 0.7)),
+              Icon(
+                icon,
+                size: 16,
+                color: active
+                    ? accent
+                    : colors.onSurface.withValues(alpha: 0.7),
+              ),
               const SizedBox(width: 4),
               Text(
                 label,
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: active ? accent : colors.onSurface.withValues(alpha: 0.8),
+                  color: active
+                      ? accent
+                      : colors.onSurface.withValues(alpha: 0.8),
                   fontFeatures: const [ui.FontFeature.tabularFigures()],
                 ),
               ),

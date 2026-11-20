@@ -1,119 +1,80 @@
-# Política de Privacidade — Constanza Músicas
+# Política de Privacidade
 
-**Última atualização:** 29 de maio de 2026
-**Aplicativo:** Constanza Músicas (`com.constanza.constanza_player`)
-**Desenvolvedor:** Elcidio
-**Contato:** elcidiocrisanto100@gmail.com
-
----
-
-## Resumo em uma frase
-
-O **Constanza Músicas** é um reprodutor de música local. Ele **não coleta, não armazena em servidores e não compartilha** nenhum dado pessoal seu. Toda a sua biblioteca, configurações, favoritos e histórico ficam **exclusivamente no seu dispositivo**.
+**Constanza Músicas** · `com.constanza.constanza_player`
+Responsável: Elcídio Crisanto
+Contacto: elcidiocrisanto100@gmail.com
+Em vigor desde: 19 de novembro de 2026
 
 ---
 
-## 1. Quais dados o app acessa
+## 1. Âmbito
 
-### 1.1 Arquivos de áudio do dispositivo
-**Permissões:** `READ_MEDIA_AUDIO` (Android 13+) e `READ_EXTERNAL_STORAGE` (Android 12 ou anterior).
+Esta política descreve que informação o Constanza Músicas trata, com que finalidade e onde fica guardada. Aplica-se à aplicação distribuída na Google Play e às suas atualizações.
 
-- Acessamos apenas para **listar e tocar** as músicas já armazenadas no seu aparelho.
-- Lemos metadados (título, artista, álbum, capa, letras embutidas) **localmente**.
-- **Nenhum arquivo ou metadado é enviado para fora do dispositivo.**
+O Constanza Músicas é um reprodutor de música para ficheiros guardados no próprio aparelho. Não há contas, registo nem servidores nossos. Não vendemos nem cedemos dados, e a aplicação não apresenta publicidade.
 
-### 1.2 Imagens escolhidas por você
-**Permissão:** seletor de fotos do sistema (sem permissão extra no Android 13+).
+## 2. Informação tratada no aparelho
 
-- Usado apenas quando você manualmente escolhe uma imagem para definir como capa personalizada de uma música, álbum ou playlist.
-- A imagem é copiada para o armazenamento privado do app e **nunca enviada para fora**.
+Os dados abaixo são criados e guardados apenas no armazenamento privado da aplicação. Não são transmitidos para nós nem para terceiros.
 
-### 1.3 Conexão com a Internet
-**Permissão:** `INTERNET`.
+| Dados | Finalidade |
+|---|---|
+| Ficheiros de áudio e respetivos metadados (título, artista, álbum, capa, letras embebidas) | Construir a biblioteca e reproduzir música |
+| Playlists, favoritos, pastas escolhidas, músicas ocultadas e etiquetas editadas | Organizar a biblioteca |
+| Histórico, número de reproduções e tempo ouvido por mês | Estatísticas, Retrospetiva mensal e sugestões na página inicial |
+| Momentos (frases de letras guardadas, nome atribuído e ponto da música) | Rever e voltar a ouvir trechos guardados |
+| Letras, sincronização e ajustes de tempo | Mostrar letras sincronizadas |
+| Preferências de aparência, som, equalizador e efeitos | Manter a configuração escolhida |
+| Nome e fotografia de perfil, se forem definidos | Personalizar a página inicial |
+| Registos de erro (mensagem e rasto técnico) | Diagnóstico; só saem do aparelho se o utilizador os partilhar |
 
-Conexões externas acontecem **apenas** nestes casos:
+Todos estes dados são apagados ao desinstalar a aplicação ou ao limpar os dados da aplicação nas definições do Android.
 
-- **Letras de música**: consultamos o serviço público e gratuito [LRCLIB](https://lrclib.net) enviando título e artista da faixa que você está tocando, para baixar a letra correspondente.
-- **Fotos de artistas**: download eventual de imagens públicas de artistas para enriquecer a interface.
-- **Cálculo de BPM/tonalidade**: pode usar serviços públicos quando você ativa a função manualmente.
+## 3. Ligações à Internet
 
-**Em nenhum momento enviamos:** seu nome, e-mail, ID do aparelho, IP coletado por nós, endereço, telefone, contatos, lista de músicas, hábitos de escuta ou qualquer outra informação pessoal.
+A aplicação funciona sem Internet. Quando há ligação, faz pedidos apenas para as funções abaixo. Em todos os casos envia somente o necessário para a pesquisa (normalmente título, artista e duração da faixa) e nunca identificadores pessoais.
 
-### 1.4 Notificações
-**Permissão:** `POST_NOTIFICATIONS` (Android 13+).
+| Serviço | Quando é usado | O que é enviado |
+|---|---|---|
+| LRCLIB (lrclib.net) | Procurar a letra da música em reprodução | Título, artista, álbum e duração |
+| Deezer (api.deezer.com) | Obter a fotografia pública de um artista | Nome do artista |
+| MusicBrainz, Cover Art Archive e iTunes Search | Completar etiquetas ou capa, quando pedido | Título, artista e álbum |
+| ReccoBeats e Spotify Web API | Calcular BPM e tonalidade, quando ativado | Título e artista; credenciais de API introduzidas pelo próprio utilizador |
+| Google Play | Verificar se existe uma versão mais recente | Identificador público da aplicação |
 
-- Usada **apenas** para exibir os controles de mídia (play/pause/próxima) na barra de notificação e na tela de bloqueio durante a reprodução.
+Estes serviços recebem o endereço IP do aparelho, como em qualquer ligação à Internet, e tratam-no segundo as suas próprias políticas. Não recolhemos nem guardamos esse endereço.
 
-### 1.5 Reprodução em segundo plano
-**Permissões:** `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`.
+## 4. Permissões
 
-- Permitem que a música continue tocando com a tela apagada ou o app fora de foco.
-- Não fazem nenhuma coleta de dados.
+| Permissão | Motivo |
+|---|---|
+| Acesso a áudio (`READ_MEDIA_AUDIO`; `READ_EXTERNAL_STORAGE` até ao Android 12) | Encontrar e reproduzir as músicas do aparelho |
+| Notificações (`POST_NOTIFICATIONS`) | Controlos de reprodução na notificação e no ecrã de bloqueio |
+| Serviço em primeiro plano e bloqueio de suspensão | Continuar a reprodução com o ecrã desligado |
+| Ignorar otimização de bateria (opcional) | Evitar que o sistema interrompa a música; só é pedida por ação do utilizador |
+| Sobreposição a outras aplicações (opcional) | Leitor flutuante, quando ativado |
+| Internet | Funções descritas na secção 3 |
 
-### 1.6 Otimização de bateria (opcional)
-**Permissão:** `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+Qualquer permissão opcional pode ser retirada a qualquer momento nas definições do Android.
 
-- Solicitada **somente** se você ativar manualmente nas configurações do app, para evitar que o sistema Android pause o áudio em segundo plano em alguns aparelhos.
-- Você pode revogar a qualquer momento nas configurações do Android.
+## 5. Partilha e cópias de segurança
 
----
+- **Imagens partilhadas.** Ao partilhar uma música, álbum, letra, momento ou retrospetiva, a aplicação gera a imagem no aparelho e entrega-a ao menu de partilha do Android. O destino é escolhido pelo utilizador.
+- **Cópias de segurança.** O backup gera um ficheiro JSON com as preferências, a coleção, estatísticas, momentos e letras. O ficheiro fica onde o utilizador o guardar ou enviar; não é carregado automaticamente para lado nenhum.
+- **Backup automático do Android.** Se estiver ativo na conta Google do aparelho, o Android pode incluir as preferências da aplicação na cópia da conta, nos termos da Google.
 
-## 2. Relatório de erros (crashes)
+## 6. Publicidade, análise e rastreio
 
-Se o app fechar inesperadamente, salvamos um registro técnico do erro (mensagem e stack trace) em um arquivo chamado `crashes.jsonl` dentro do **armazenamento privado do app**, no seu próprio aparelho.
+A aplicação não contém publicidade, SDKs de análise, ferramentas de rastreio, cookies nem identificadores de publicidade. Não criamos perfis de utilização.
 
-- Esses registros **nunca são enviados automaticamente** para nós nem para terceiros.
-- Você pode visualizar e apagar os logs nas configurações do app.
-- Os arquivos são removidos automaticamente quando você desinstala o app.
+## 7. Menores
 
----
+A aplicação é adequada a todas as idades e não recolhe dados pessoais de ninguém, incluindo menores.
 
-## 3. O que **não** fazemos
+## 8. Direitos do titular
 
-- ❌ Não temos cadastro, login ou conta de usuário.
-- ❌ Não exibimos publicidade.
-- ❌ Não usamos Google Analytics, Firebase Analytics nem qualquer serviço de rastreamento.
-- ❌ Não vendemos, alugamos ou compartilhamos dados.
-- ❌ Não integramos com redes sociais.
-- ❌ Não usamos cookies, SDKs de marketing nem fingerprinting.
+Como não guardamos dados pessoais em servidores, não há informação nossa para consultar, corrigir ou apagar. O utilizador controla todos os dados no próprio aparelho e pode eliminá-los a qualquer momento limpando os dados da aplicação ou desinstalando-a. Para qualquer questão sobre privacidade, ao abrigo do RGPD, da LGPD ou da legislação aplicável, contacte-nos pelo endereço indicado no topo.
 
----
+## 9. Alterações
 
-## 4. Crianças
-
-O app é classificado como adequado para todos os públicos e **não coleta dados de nenhuma faixa etária**, incluindo menores de 13 anos. Estamos em conformidade com a COPPA e a LGPD.
-
----
-
-## 5. Seus direitos (LGPD / GDPR)
-
-Como **nenhum dado pessoal seu sai do dispositivo**, não há informações para solicitar, corrigir ou apagar em nossos servidores — não temos servidores. Para apagar tudo, basta desinstalar o aplicativo: todos os dados (biblioteca, favoritos, histórico, crashes, configurações) são removidos com a desinstalação.
-
----
-
-## 6. Serviços de terceiros mencionados
-
-| Serviço | Finalidade | Política deles |
-|---------|-----------|----------------|
-| LRCLIB (lrclib.net) | Busca de letras | https://lrclib.net |
-| Google Play Services | Distribuição do app | https://policies.google.com/privacy |
-
-Nenhum desses serviços recebe informações pessoais suas por meio do nosso app — apenas os parâmetros mínimos para a função técnica (ex.: título + artista da faixa para LRCLIB).
-
----
-
-## 7. Mudanças nesta política
-
-Eventuais atualizações serão refletidas neste documento, com a data de "Última atualização" no topo. Mudanças significativas serão comunicadas dentro do próprio aplicativo na próxima abertura após a atualização.
-
----
-
-## 8. Contato
-
-Dúvidas, sugestões ou solicitações relacionadas à privacidade:
-
-**E-mail:** elcidiocrisanto100@gmail.com
-
----
-
-*Esta política se aplica exclusivamente ao aplicativo Constanza Músicas distribuído pela Google Play Store sob o pacote `com.constanza.constanza_player`.*
+Se esta política mudar, a nova versão é publicada neste endereço com a data atualizada. Alterações relevantes são também indicadas nas notas de versão da aplicação.

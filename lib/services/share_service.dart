@@ -13,6 +13,9 @@ import 'package:constanza_player/domain/entities/song.dart';
 import 'package:constanza_player/domain/entities/lyric_line.dart';
 import 'package:constanza_player/presentation/providers/artwork_provider.dart';
 import 'package:constanza_player/services/listening_stats_service.dart';
+import 'package:constanza_player/services/media_tag_service.dart';
+
+part 'share_moments_posters.dart';
 
 /// Tipo do conteúdo partilhado — controla o chip e o layout.
 enum _PosterKind { song, album, artist, playlist, lyrics }
@@ -26,6 +29,32 @@ class ShareService {
   static const double _w = 1080;
   static const double _h = 1920;
 
+  /// Escala de captura: 1 — o poster já é montado em 1080×1920 lógicos.
+  static const double _exportScale = 1;
+
+  /// O mesmo caminho de exportação da app, para o teste dos posters.
+  @visibleForTesting
+  static double get debugExportScale => _exportScale;
+  @visibleForTesting
+  static Future<ui.Image> debugDownscale(ui.Image src) => _downscale(src);
+
+  /// Reduz a captura para 1080×1920 com filtro de alta qualidade.
+  static Future<ui.Image> _downscale(ui.Image src) {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawImageRect(
+      src,
+      Rect.fromLTWH(0, 0, src.width.toDouble(), src.height.toDouble()),
+      const Rect.fromLTWH(0, 0, _w, _h),
+      Paint()
+        ..filterQuality = FilterQuality.high
+        ..isAntiAlias = true,
+    );
+    final picture = recorder.endRecording();
+    return picture
+        .toImage(_w.toInt(), _h.toInt())
+        .whenComplete(picture.dispose);
+  }
+
   // ── API pública ─────────────────────────────────────────────
 
   static Future<void> shareSongs({
@@ -37,7 +66,7 @@ class ShareService {
     final song = songs.first;
     final isSingle = songs.length == 1;
     final art = await _loadArt(song.numericId);
-    final pal = palette ?? await _paletteFromBytes(art, song.numericId);
+    final pal = await _paletteFor(art, song.numericId, palette);
     if (!context.mounted) return;
 
     await _renderAndShare(
@@ -69,14 +98,20 @@ class ShareService {
     final artId = album.numericId != 0
         ? album.numericId
         : (songs.isNotEmpty ? songs.first.numericId : 0);
-    // Tenta ALBUM type primeiro (mais nítido para álbuns), fallback p/ AUDIO.
+    // Capa original embebida na 1.ª faixa (a mais nítida); depois a do
+    // álbum no MediaStore; por fim a miniatura da faixa.
     final art =
+        (songs.isNotEmpty ? await _loadArt(songs.first.numericId) : null) ??
         await ArtworkNotifier.queryArtworkHighRes(
           artId,
           type: ArtworkType.ALBUM,
         ) ??
         await _loadArt(artId);
-    final pal = palette ?? await _paletteFromBytes(art, artId);
+    final pal = await _paletteFor(
+      art,
+      null,
+      palette,
+    ); // id de álbum ≠ id de música no cache
     final totalDur = songs.fold<Duration>(
       Duration.zero,
       (s, x) => s + x.duration,
@@ -107,7 +142,7 @@ class ShareService {
   }) async {
     final artId = songs.isNotEmpty ? songs.first.numericId : 0;
     final art = await _loadArt(artId);
-    final pal = palette ?? await _paletteFromBytes(art, artId);
+    final pal = await _paletteFor(art, artId, palette);
     if (!context.mounted) return;
 
     await _renderAndShare(
@@ -139,7 +174,11 @@ class ShareService {
     }
     final firstId = songs.isNotEmpty ? songs.first.numericId : 0;
     art ??= await _loadArt(firstId);
-    final pal = palette ?? await _paletteFromBytes(art, firstId);
+    final pal = await _paletteFor(
+      art,
+      playlist.hasCustomImage ? null : firstId,
+      palette,
+    );
 
     final totalDur = songs.fold<Duration>(
       Duration.zero,
@@ -157,7 +196,13 @@ class ShareService {
       meta: playlist.description,
       art: art,
       palette: pal,
-      shareText: '🎶 ${playlist.name} — playlist via Constanza',
+      shareText: [
+        '🎶 ${playlist.name}',
+        for (final (i, s) in songs.take(10).indexed)
+          '${i + 1}. ${s.title} — ${s.artist}',
+        'via Constanza Músicas',
+      ].join('\n'),
+      tracks: songs,
     );
   }
 
@@ -173,7 +218,7 @@ class ShareService {
       return;
     }
     final art = await _loadArt(song.numericId);
-    final pal = palette ?? await _paletteFromBytes(art, song.numericId);
+    final pal = await _paletteFor(art, song.numericId, palette);
     // Índice da linha atual dentro da letra sem linhas vazias — é sobre
     // essa lista que cada modelo recorta o seu trecho.
     final clean = lines.where((l) => !l.isEmpty).toList();
@@ -213,16 +258,7 @@ class ShareService {
     required String monthLabel,
   }) async {
     if (recap.songs.isEmpty) return;
-    Future<ui.Image?> decodeBytes(Uint8List? bytes) async {
-      if (bytes == null || bytes.isEmpty) return null;
-      try {
-        final frame = await (await ui.instantiateImageCodec(bytes))
-            .getNextFrame();
-        return frame.image;
-      } catch (_) {
-        return null;
-      }
-    }
+    const decodeBytes = _decodeArt;
 
     Future<ui.Image?> decode(int id) async => decodeBytes(await _loadArt(id));
 
@@ -241,7 +277,9 @@ class ShareService {
     final artistArt = topArtist == null
         ? null
         : keep(await decode(topArtist.topSongNumericId));
-    final lineArt = line == null ? null : keep(await decode(line.song.numericId));
+    final lineArt = line == null
+        ? null
+        : keep(await decode(line.song.numericId));
     if (!context.mounted) {
       for (final i in images) {
         i.dispose();
@@ -298,6 +336,60 @@ class ShareService {
     }
   }
 
+  /// Vários momentos num só poster (seleção múltipla na página Momentos).
+  /// Com um só momento usa os modelos de letra, que lhe dão mais destaque.
+  static Future<void> shareMoments({
+    required BuildContext context,
+    required List<MomentQuote> moments,
+    required String heading,
+  }) async {
+    if (moments.isEmpty) return;
+    final first = moments.first;
+    final bytes = await _loadArt(first.songNumericId);
+    final palette = await _paletteFromBytes(bytes, first.songNumericId);
+    final art = await _decodeArt(bytes);
+    if (!context.mounted) {
+      art?.dispose();
+      return;
+    }
+    final shown = moments.take(4).toList();
+    try {
+      await _previewAndShare(
+        context: context,
+        templates: [
+          _PosterTemplate(
+            'Coleção',
+            Icons.bookmarks_rounded,
+            _MomentsListPoster(
+              moments: shown,
+              extra: moments.length - shown.length,
+              heading: heading,
+              palette: palette,
+              artImage: art,
+            ),
+          ),
+          _PosterTemplate(
+            'Destaque',
+            Icons.format_quote_rounded,
+            _MomentsFeaturePoster(
+              moments: shown,
+              heading: heading,
+              palette: palette,
+              artImage: art,
+            ),
+          ),
+        ],
+        palette: palette,
+        shareText: [
+          for (final m in moments) '“${m.text}” — ${m.title}, ${m.artist}',
+          'via Constanza Músicas',
+        ].join('\n'),
+      );
+    } finally {
+      art?.dispose();
+    }
+  }
+
   // ── Núcleo ─────────────────────────────────────────────────
 
   static Future<void> _renderAndShare({
@@ -311,18 +403,12 @@ class ShareService {
     required String shareText,
     List<LyricLine>? lyricsLines,
     int? lyricsHighlight,
+    List<Song>? tracks,
   }) async {
     // Decodifica em alta resolução. Sem targetWidth → mantém o tamanho
     // original (até 1024px, conforme queryArtworkHighRes), evitando
     // upscaling pixelado.
-    ui.Image? artImage;
-    if (art != null && art.isNotEmpty) {
-      try {
-        final codec = await ui.instantiateImageCodec(art);
-        final frame = await codec.getNextFrame();
-        artImage = frame.image;
-      } catch (_) {}
-    }
+    final artImage = await _decodeArt(art);
 
     // Cada modelo é um poster 1080×1920 completo; a tela de pré-visualização
     // mostra-os reduzidos e captura o escolhido no tamanho real.
@@ -360,6 +446,20 @@ class ShareService {
           ),
         ),
       ] else ...[
+        // Playlists (incluindo Tocadas recentemente / Mais tocadas): a lista
+        // das músicas vem primeiro — é o que se quer mostrar.
+        if (tracks != null && tracks.isNotEmpty)
+          _PosterTemplate(
+            'Lista',
+            Icons.format_list_numbered_rounded,
+            _TrackListPoster(
+              title: title,
+              subtitle: subtitle,
+              tracks: tracks,
+              palette: palette,
+              artImage: artImage,
+            ),
+          ),
         _PosterTemplate(
           'Capa',
           Icons.crop_square_rounded,
@@ -457,17 +557,124 @@ class ShareService {
     );
   }
 
+  /// Todos os modelos, prontos a renderizar — usado pelo teste que gera as
+  /// imagens de referência dos posters (test/share_posters_test.dart).
+  @visibleForTesting
+  static Map<String, Widget> debugPosters({
+    required ui.Image? art,
+    required ArtworkPalette palette,
+    required List<LyricLine> lyrics,
+  }) {
+    const title = 'Nome da Música Bastante Longo';
+    const artist = 'Artista Convidado';
+    const meta = 'Álbum de Estreia  ·  3:45';
+    final w5 = _pickLyricsWindow(lyrics, 3, maxLines: 5);
+    final w2 = _pickLyricsWindow(lyrics, 3, maxLines: 2, highlightFirst: true);
+    return {
+      'capa': _CoverPoster(
+        kind: _PosterKind.song,
+        title: title,
+        subtitle: artist,
+        meta: meta,
+        palette: palette,
+        artImage: art,
+      ),
+      'vinil': _VinylPoster(
+        kind: _PosterKind.album,
+        title: title,
+        subtitle: artist,
+        meta: meta,
+        palette: palette,
+        artImage: art,
+      ),
+      'editorial': _SongPoster(
+        kind: _PosterKind.song,
+        title: title,
+        subtitle: artist,
+        meta: meta,
+        palette: palette,
+        artImage: art,
+      ),
+      'letra_cartao': _LyricsCardPoster(
+        title: title,
+        subtitle: artist,
+        palette: palette,
+        artImage: art,
+        window: w5,
+      ),
+      'letra_citacao': _LyricsQuotePoster(
+        title: title,
+        subtitle: artist,
+        palette: palette,
+        artImage: art,
+        window: w2,
+      ),
+    };
+  }
+
+  /// Envolve um poster como na captura real (tom claro/escuro, 1080×1920).
+  @visibleForTesting
+  static Widget debugFrame(Widget poster, {required bool light}) => SizedBox(
+    width: _w,
+    height: _h,
+    child: _PosterTone(light: light, child: poster),
+  );
+
   // ── Helpers ────────────────────────────────────────────────
 
   /// Carrega artwork em alta resolução para o poster.
   static Future<Uint8List?> _loadArt(int id) async {
     if (id == 0) return null;
+    // A capa embebida no ficheiro vem no tamanho original; a miniatura do
+    // MediaStore é reescalada (e recomprimida) e ficava esborratada no poster.
+    if (Platform.isAndroid) {
+      final original = await MediaTagService.extractArtwork(
+        'content://media/external/audio/media/$id',
+      ).timeout(const Duration(seconds: 6), onTimeout: () => null);
+      if (original != null && original.length > 1024) return original;
+    }
     return ArtworkNotifier.queryArtworkHighRes(id);
+  }
+
+  /// Decodifica a capa no tamanho original, mas limitada a 1600px no lado
+  /// maior: capas embebidas de 3000px+ gastariam dezenas de MB sem ganho
+  /// visível (o maior uso no poster é ~1150px na exportação).
+  static Future<ui.Image?> _decodeArt(Uint8List? bytes) async {
+    if (bytes == null || bytes.isEmpty) return null;
+    try {
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final desc = await ui.ImageDescriptor.encoded(buffer);
+      const maxSide = 1600;
+      final big = desc.width > maxSide || desc.height > maxSide;
+      final codec = await desc.instantiateCodec(
+        targetWidth: big && desc.width >= desc.height ? maxSide : null,
+        targetHeight: big && desc.height > desc.width ? maxSide : null,
+      );
+      final frame = await codec.getNextFrame();
+      codec.dispose();
+      desc.dispose();
+      buffer.dispose();
+      return frame.image;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Cores do poster: SEMPRE as da capa partilhada. A paleta recebida é a da
+  /// música a tocar — ao partilhar outro álbum/artista/playlist punha um rosa
+  /// por cima de uma capa verde. Só serve quando não há capa.
+  static Future<ArtworkPalette> _paletteFor(
+    Uint8List? art,
+    int? id,
+    ArtworkPalette? fallback,
+  ) async {
+    if (art == null || art.isEmpty) return fallback ?? ArtworkPalette.fallback;
+    return _paletteFromBytes(art, id);
   }
 
   static Future<ArtworkPalette> _paletteFromBytes(
     Uint8List? bytes,
-    int id,
+    int? id,
   ) async {
     if (bytes == null || bytes.isEmpty) return ArtworkPalette.fallback;
     final p = await ArtworkNotifier.extractPalette(bytes, songId: id);
@@ -558,8 +765,18 @@ class _PosterPreviewPageState extends State<_PosterPreviewPage> {
               as RenderRepaintBoundary?;
       if (boundary != null) {
         // O poster é montado em 1080×1920 lógicos (o FittedBox só reduz na
-        // tela), então pixelRatio 1 dá o PNG no tamanho real.
-        final image = await boundary.toImage(pixelRatio: 1.0);
+        // tela). Desenha a 2× e reduz aqui, com filtro de alta qualidade,
+        // para 1080×1920 exatos: é o tamanho nativo de stories/estados, que
+        // as apps não voltam a redimensionar, e a super-amostragem deixa
+        // texto e capa limpos.
+        // Captura direta a 1080×1920 (pixelRatio = 1080 / largura lógica).
+        // Desenhar a 2× e reduzir dava duas falhas: em GPUs móveis a
+        // textura de 2160×3840 saía com blocos em falta (xadrez), e a
+        // redução com filtro amaciava texto e capa.
+        final size = boundary.size;
+        final image = await boundary.toImage(
+          pixelRatio: size.width > 0 ? ShareService._w / size.width : 1,
+        );
         final data = await image.toByteData(format: ui.ImageByteFormat.png);
         image.dispose();
         png = data?.buffer.asUint8List();
@@ -641,7 +858,9 @@ class _PosterPreviewPageState extends State<_PosterPreviewPage> {
                             child: FadeTransition(opacity: a, child: c),
                           ),
                           child: Icon(
-                            light ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                            light
+                                ? Icons.dark_mode_rounded
+                                : Icons.light_mode_rounded,
                             key: ValueKey(light),
                           ),
                         ),
@@ -703,7 +922,10 @@ class _PosterPreviewPageState extends State<_PosterPreviewPage> {
                                     child: SizedBox(
                                       width: ShareService._w,
                                       height: ShareService._h,
-                                      child: _PosterTone(light: light, child: widget.templates[i].poster),
+                                      child: _PosterTone(
+                                        light: light,
+                                        child: widget.templates[i].poster,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -971,12 +1193,13 @@ class _CoverPoster extends StatelessWidget {
   final ArtworkPalette palette;
   final ui.Image? artImage;
 
-  static const double _card = 820;
+  static const double _card = 860;
 
   @override
   Widget build(BuildContext context) {
     final base = _toneBase(context, palette.dominant);
     final accent = _readableAccent(palette.vibrant);
+    final accentOnTone = _toneAccent(context, palette.vibrant);
     final round = kind == _PosterKind.artist;
 
     return Stack(
@@ -1017,119 +1240,109 @@ class _CoverPoster extends StatelessWidget {
         ),
         const _Grain(),
 
-        // Rótulo
-        Positioned(
-          top: 150,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: _KindPill(label: _kindLabel(kind), accent: accent),
-          ),
-        ),
-
-        // Capa
-        Positioned(
-          top: 270,
-          left: (ShareService._w - _card) / 2,
-          width: _card,
-          height: _card,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: round ? BoxShape.circle : BoxShape.rectangle,
-              borderRadius: round ? null : BorderRadius.circular(40),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  blurRadius: 90,
-                  offset: const Offset(0, 40),
-                ),
-                BoxShadow(
-                  color: palette.vibrant.withValues(alpha: 0.30),
-                  blurRadius: 140,
-                  spreadRadius: -20,
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(round ? _card / 2 : 40),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _Art(image: artImage, palette: palette),
-                  // Fio de luz na borda, como em vidro.
-                  DecoratedBox(
+        // Conteúdo numa coluna: o espaço livre reparte-se acima e abaixo do
+        // bloco capa+texto, em vez de sobrar todo no fundo do poster.
+        Positioned.fill(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(90, 140, 90, 100),
+            child: Column(
+              children: [
+                _KindPill(label: _kindLabel(kind), accent: accent),
+                const Spacer(flex: 2),
+                SizedBox.square(
+                  dimension: _card,
+                  child: DecoratedBox(
                     decoration: BoxDecoration(
                       shape: round ? BoxShape.circle : BoxShape.rectangle,
-                      borderRadius: round ? null : BorderRadius.circular(40),
-                      border: Border.all(
-                        color: _ink(context).withValues(alpha: 0.14),
-                        width: 2,
+                      borderRadius: round ? null : BorderRadius.circular(44),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          blurRadius: 90,
+                          offset: const Offset(0, 40),
+                        ),
+                        BoxShadow(
+                          color: palette.vibrant.withValues(alpha: 0.30),
+                          blurRadius: 140,
+                          spreadRadius: -20,
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(
+                        round ? _card / 2 : 44,
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _Art(image: artImage, palette: palette),
+                          // Fio de luz na borda, como em vidro.
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: round
+                                  ? BoxShape.circle
+                                  : BoxShape.rectangle,
+                              borderRadius: round
+                                  ? null
+                                  : BorderRadius.circular(44),
+                              border: Border.all(
+                                color: _ink(context).withValues(alpha: 0.14),
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
-        ),
-
-        // Texto
-        Positioned(
-          top: 270 + _card + 90,
-          left: 90,
-          right: 90,
-          child: Column(
-            children: [
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: _ink(context),
-                  fontSize: 78,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -2.4,
-                  height: 1.02,
                 ),
-              ),
-              const SizedBox(height: 22),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: _ink(context).withValues(alpha: 0.78),
-                  fontSize: 38,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              if (meta != null && meta!.isNotEmpty) ...[
-                const SizedBox(height: 18),
+                const SizedBox(height: 84),
                 Text(
-                  meta!.toUpperCase(),
+                  title,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _ink(context),
+                    fontSize: 86,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -2.6,
+                    height: 1.02,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  subtitle,
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: _ink(context).withValues(alpha: 0.45),
-                    fontSize: 22,
+                    color: accentOnTone,
+                    fontSize: 44,
                     fontWeight: FontWeight.w600,
-                    letterSpacing: 2.2,
+                    letterSpacing: -0.6,
                   ),
                 ),
+                if (meta != null && meta!.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    meta!.toUpperCase(),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _ink(context).withValues(alpha: 0.55),
+                      fontSize: 27,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 2.4,
+                    ),
+                  ),
+                ],
+                const Spacer(flex: 3),
+                const _BrandMark(),
               ],
-            ],
+            ),
           ),
-        ),
-
-        const Positioned(
-          left: 0,
-          right: 0,
-          bottom: 90,
-          child: Center(child: _BrandMark()),
         ),
       ],
     );
@@ -1191,149 +1404,142 @@ class _VinylPoster extends StatelessWidget {
         ),
         const _Grain(),
 
-        Positioned(
-          top: 120,
-          left: 90,
-          right: 90,
-          child: Row(
-            children: [
-              _KindPill(label: _kindLabel(kind), accent: accent),
-              const Spacer(),
-              const _BrandMark(compact: true),
-            ],
-          ),
-        ),
-
-        // Disco saindo da capa para a direita.
-        Positioned(
-          top: _top + (_sleeve - _disc) / 2,
-          left: 90 + _sleeve - _disc * 0.45,
-          width: _disc,
-          height: _disc,
-          child: _VinylDisc(artImage: artImage, palette: palette),
-        ),
-
-        // Capa do disco
-        Positioned(
-          top: _top,
-          left: 90,
-          width: _sleeve,
-          height: _sleeve,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.6),
-                  blurRadius: 60,
-                  offset: const Offset(18, 30),
+        Positioned.fill(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(90, 120, 90, 70),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    _KindPill(label: _kindLabel(kind), accent: accent),
+                    const Spacer(),
+                    const _BrandMark(compact: true),
+                  ],
                 ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _Art(image: artImage, palette: palette),
-                  // Brilho de capa plastificada.
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Colors.white.withValues(alpha: 0.16),
-                          Colors.transparent,
-                          Colors.black.withValues(alpha: 0.18),
-                        ],
-                        stops: const [0.0, 0.45, 1.0],
+                const Spacer(flex: 2),
+                // Capa com o disco a sair para a direita.
+                SizedBox(
+                  height: _sleeve,
+                  width: double.infinity,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        top: (_sleeve - _disc) / 2,
+                        left: _sleeve - _disc * 0.45,
+                        width: _disc,
+                        height: _disc,
+                        child: _VinylDisc(artImage: artImage, palette: palette),
                       ),
-                    ),
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        width: _sleeve,
+                        height: _sleeve,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.6),
+                                blurRadius: 60,
+                                offset: const Offset(18, 30),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                _Art(image: artImage, palette: palette),
+                                // Brilho de capa plastificada.
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        Colors.white.withValues(alpha: 0.16),
+                                        Colors.transparent,
+                                        Colors.black.withValues(alpha: 0.18),
+                                      ],
+                                      stops: const [0.0, 0.45, 1.0],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          ),
-        ),
-
-        // Texto
-        Positioned(
-          top: _top + _sleeve + 140,
-          left: 90,
-          right: 90,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 64,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: BorderRadius.circular(3),
                 ),
-              ),
-              const SizedBox(height: 34),
-              Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: _ink(context),
-                  fontSize: 100,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -2.8,
-                  height: 1.0,
+                const SizedBox(height: 120),
+                Container(
+                  width: 72,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 22),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: accent,
-                  fontSize: 40,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.6,
-                ),
-              ),
-              if (meta != null && meta!.isNotEmpty) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: 36),
                 Text(
-                  meta!,
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _ink(context),
+                    fontSize: 108,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -3.2,
+                    height: 0.98,
+                  ),
+                ),
+                const SizedBox(height: 26),
+                Text(
+                  subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: _ink(context).withValues(alpha: 0.5),
-                    fontSize: 26,
-                    fontWeight: FontWeight.w500,
+                    color: _toneAccent(context, palette.vibrant),
+                    fontSize: 46,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.6,
+                  ),
+                ),
+                if (meta != null && meta!.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  Text(
+                    meta!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _ink(context).withValues(alpha: 0.6),
+                      fontSize: 30,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+                const Spacer(flex: 3),
+                Container(
+                  height: 1.5,
+                  color: _ink(context).withValues(alpha: 0.14),
+                ),
+                const SizedBox(height: 34),
+                Text(
+                  'CONSTANZA MÚSICAS',
+                  style: TextStyle(
+                    color: _ink(context).withValues(alpha: 0.6),
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 5,
                   ),
                 ),
               ],
-            ],
-          ),
-        ),
-
-        Positioned(
-          left: 90,
-          right: 90,
-          bottom: 100,
-          child: Container(
-            height: 1.5,
-            color: _ink(context).withValues(alpha: 0.12),
-          ),
-        ),
-        Positioned(
-          left: 90,
-          bottom: 52,
-          child: Text(
-            'CONSTANZA MÚSICAS',
-            style: TextStyle(
-              color: _ink(context).withValues(alpha: 0.55),
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 4,
             ),
           ),
         ),
@@ -1481,9 +1687,9 @@ class _KindPill extends StatelessWidget {
             label,
             style: TextStyle(
               color: _ink(context),
-              fontSize: 19,
+              fontSize: 24,
               fontWeight: FontWeight.w700,
-              letterSpacing: 3.2,
+              letterSpacing: 3.6,
             ),
           ),
         ],
@@ -1543,7 +1749,7 @@ class _BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mark = _AppIcon(size: compact ? 60 : 54);
+    final mark = _AppIcon(size: compact ? 68 : 62);
     if (compact) return mark;
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1554,7 +1760,7 @@ class _BrandMark extends StatelessWidget {
           'Constanza Músicas',
           style: TextStyle(
             color: _ink(context).withValues(alpha: 0.9),
-            fontSize: 26,
+            fontSize: 30,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.2,
           ),
@@ -1564,11 +1770,17 @@ class _BrandMark extends StatelessWidget {
   }
 }
 
+/// Textura de grão — desligada. Ruído fino é o que a recompressão JPEG do
+/// WhatsApp/Instagram pior trata: virava manchas e blocos em toda a imagem.
+/// Fica o widget para os modelos não mudarem de estrutura.
 class _Grain extends StatelessWidget {
   const _Grain();
 
+  static const bool enabled = false;
+
   @override
   Widget build(BuildContext context) {
+    if (!enabled) return const SizedBox.shrink();
     return const Opacity(
       opacity: 0.05,
       child: CustomPaint(
@@ -1603,7 +1815,7 @@ class _SongPoster extends StatelessWidget {
   // Artwork fills a 1:1 square (1080×1080) at the top of the 1080×1920 canvas.
   static const double _artH = 1080.0;
   // Content starts inside the fade zone for visual continuity.
-  static const double _contentTop = 868.0;
+  static const double _contentTop = 940.0;
 
   @override
   Widget build(BuildContext context) {
@@ -1698,16 +1910,40 @@ class _SongPoster extends StatelessWidget {
             ),
           ),
 
-          // ── 4. Grain texture ──────────────────────────────
-          Opacity(
-            opacity: 0.05,
-            child: CustomPaint(
-              size: const Size(ShareService._w, ShareService._h),
-              painter: _GrainPainter(),
+          // ── 4. Textura (desligada na exportação — ver _Grain) ──
+          const _Grain(),
+
+          // ── 5. Rótulo por cima da capa (antes ficava entre a capa e o
+          // título, a tapar a arte). Sempre tinta clara: assenta na imagem.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 320,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.45),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 110,
+            left: 80,
+            right: 80,
+            child: _PosterTone(
+              light: false,
+              child: _TopBar(palette: palette, kind: kind),
             ),
           ),
 
-          // ── 5. Text content — bottom section ─────────────
+          // ── 6. Text content — bottom section ─────────────
           Positioned(
             top: _contentTop,
             left: 80,
@@ -1721,8 +1957,6 @@ class _SongPoster extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _TopBar(palette: palette, kind: kind),
-                    const SizedBox(height: 52),
                     _TitleBlock(
                       title: title,
                       subtitle: subtitle,
@@ -1749,7 +1983,6 @@ class _SongPoster extends StatelessWidget {
       ),
     );
   }
-
 }
 
 // ============================================================
@@ -1828,12 +2061,18 @@ class _LyricsCardPoster extends StatelessWidget {
               .withLightness(hsl.lightness.clamp(0.26, 0.34))
               .withSaturation(hsl.saturation.clamp(0.30, 0.75))
               .toColor();
-    final deep = HSLColor.fromColor(card)
-        .withLightness(light ? 0.76 : 0.14)
-        .toColor();
+    final deep = HSLColor.fromColor(
+      card,
+    ).withLightness(light ? 0.76 : 0.14).toColor();
     final n = window.lines.length;
     // Menos linhas → letra maior.
-    final fontSize = n <= 2 ? 84.0 : (n <= 4 ? 72.0 : 64.0);
+    final longest = window.lines.fold<int>(
+      0,
+      (m, l) => l.text.length > m ? l.text.length : m,
+    );
+    var fontSize = n <= 2 ? 104.0 : (n <= 4 ? 88.0 : 78.0);
+    // Versos compridos quebram em várias linhas: encolhe um pouco.
+    if (longest > 34) fontSize *= 0.88;
 
     return Stack(
       fit: StackFit.expand,
@@ -1873,8 +2112,8 @@ class _LyricsCardPoster extends StatelessWidget {
           right: 96,
           child: Row(
             children: [
-              _ArtThumb(image: artImage, palette: palette, size: 136),
-              const SizedBox(width: 34),
+              _ArtThumb(image: artImage, palette: palette, size: 160),
+              const SizedBox(width: 36),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1911,8 +2150,8 @@ class _LyricsCardPoster extends StatelessWidget {
 
         // Letra
         Positioned(
-          top: 400,
-          bottom: 300,
+          top: 360,
+          bottom: 250,
           left: 96,
           right: 96,
           child: Column(
@@ -1921,15 +2160,16 @@ class _LyricsCardPoster extends StatelessWidget {
             children: [
               for (var i = 0; i < n; i++)
                 Padding(
-                  padding: EdgeInsets.only(bottom: i < n - 1 ? 26 : 0),
+                  padding: EdgeInsets.only(bottom: i < n - 1 ? 34 : 0),
                   child: Text(
                     window.lines[i].text,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: _ink(context).withValues(
-                        alpha: i == window.highlight ? 1.0 : 0.68,
-                      ),
+                      // Contraste claro entre o verso destacado e os outros.
+                      color: _ink(
+                        context,
+                      ).withValues(alpha: i == window.highlight ? 1.0 : 0.5),
                       fontSize: fontSize,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -1.4,
@@ -1987,7 +2227,11 @@ class _LyricsQuotePoster extends StatelessWidget {
     final base = _toneBase(context, palette.dominant);
     final accent = _readableAccent(palette.vibrant);
     final quote = window.lines.map((l) => l.text.trim()).join('\n');
-    final long = quote.length > 90;
+    final quoteSize = quote.length <= 40
+        ? 112.0
+        : quote.length <= 80
+        ? 94.0
+        : 76.0;
 
     return Stack(
       fit: StackFit.expand,
@@ -2037,29 +2281,31 @@ class _LyricsQuotePoster extends StatelessWidget {
           ),
         ),
 
-        // Aspas gigantes + verso, centrados entre o topo e os créditos.
+        // Aspas + verso + créditos num só bloco, centrado na altura livre:
+        // antes o verso ficava em cima e os créditos no fundo, com um vazio
+        // enorme entre os dois.
         Positioned(
-          top: 260,
+          top: 240,
           left: 96,
           right: 96,
-          bottom: 520,
+          bottom: 190,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // O glifo tem muito ar em cima; recorta só a parte visível.
               SizedBox(
-                height: 130,
+                height: 150,
                 child: OverflowBox(
                   alignment: Alignment.topLeft,
-                  maxHeight: 400,
+                  maxHeight: 440,
                   child: Transform.translate(
-                    offset: const Offset(-8, -40),
+                    offset: const Offset(-10, -46),
                     child: Text(
                       '“',
                       style: TextStyle(
                         color: accent,
-                        fontSize: 300,
+                        fontSize: 340,
                         fontWeight: FontWeight.w900,
                         height: 1.0,
                       ),
@@ -2067,7 +2313,7 @@ class _LyricsQuotePoster extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
               Flexible(
                 child: Text(
                   quote,
@@ -2075,64 +2321,49 @@ class _LyricsQuotePoster extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: _ink(context),
-                    fontSize: long ? 72 : 92,
+                    fontSize: quoteSize,
                     fontWeight: FontWeight.w800,
-                    letterSpacing: long ? -1.6 : -2.4,
-                    height: 1.12,
+                    letterSpacing: -quoteSize * 0.026,
+                    height: 1.1,
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-
-        // Créditos
-        Positioned(
-          left: 96,
-          right: 96,
-          bottom: 250,
-          child: Row(
-            children: [
-              _ArtThumb(image: artImage, palette: palette, size: 150),
-              const SizedBox(width: 36),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 56,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: accent,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
+              const SizedBox(height: 110),
+              Row(
+                children: [
+                  _ArtThumb(image: artImage, palette: palette, size: 150),
+                  const SizedBox(width: 36),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _ink(context),
+                            fontSize: 46,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -1.0,
+                            height: 1.08,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _toneAccent(context, palette.vibrant),
+                            fontSize: 34,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 22),
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _ink(context),
-                        fontSize: 44,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1.0,
-                        height: 1.08,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _ink(context).withValues(alpha: 0.7),
-                        fontSize: 32,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -2141,22 +2372,22 @@ class _LyricsQuotePoster extends StatelessWidget {
         Positioned(
           left: 96,
           right: 96,
-          bottom: 170,
+          bottom: 150,
           child: Container(
             height: 1.5,
-            color: _ink(context).withValues(alpha: 0.12),
+            color: _ink(context).withValues(alpha: 0.14),
           ),
         ),
         Positioned(
           left: 96,
-          bottom: 100,
+          bottom: 84,
           child: Text(
             'CONSTANZA MÚSICAS',
             style: TextStyle(
-              color: _ink(context).withValues(alpha: 0.55),
-              fontSize: 20,
+              color: _ink(context).withValues(alpha: 0.6),
+              fontSize: 24,
               fontWeight: FontWeight.w700,
-              letterSpacing: 4,
+              letterSpacing: 5,
             ),
           ),
         ),
@@ -2167,12 +2398,7 @@ class _LyricsQuotePoster extends StatelessWidget {
 
 /// Brilho circular de cor num canto do poster.
 class _Blob extends StatelessWidget {
-  const _Blob({
-    this.right,
-    this.top,
-    required this.size,
-    required this.color,
-  });
+  const _Blob({this.right, this.top, required this.size, required this.color});
   final double? right, top;
   final double size;
   final Color color;
@@ -2237,7 +2463,7 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, icon) = switch (kind) {
-      _PosterKind.song => ('TOCANDO AGORA', Icons.graphic_eq_rounded),
+      _PosterKind.song => ('A OUVIR AGORA', Icons.graphic_eq_rounded),
       _PosterKind.album => ('ÁLBUM', Icons.album_rounded),
       _PosterKind.artist => ('ARTISTA', Icons.person_rounded),
       _PosterKind.playlist => ('PLAYLIST', Icons.queue_music_rounded),
@@ -2266,9 +2492,9 @@ class _TopBar extends StatelessWidget {
                 label,
                 style: TextStyle(
                   color: _ink(context),
-                  fontSize: 17,
+                  fontSize: 22,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 2.6,
+                  letterSpacing: 3,
                 ),
               ),
             ],
@@ -2322,17 +2548,20 @@ class _TitleBlock extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: _ink(context),
-            fontSize: 92,
+            fontSize: 104,
             fontWeight: FontWeight.w800,
-            letterSpacing: -2.0,
+            letterSpacing: -2.8,
             height: 1.0,
-            shadows: [
-              Shadow(
-                color: Colors.black.withValues(alpha: 0.4),
-                blurRadius: 22,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            // Sombra só no escuro: no claro deixava o título 'sujo'.
+            shadows: _PosterTone.isLight(context)
+                ? null
+                : [
+                    Shadow(
+                      color: Colors.black.withValues(alpha: 0.4),
+                      blurRadius: 22,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
           ),
         ),
         const SizedBox(height: 20),
@@ -2343,7 +2572,7 @@ class _TitleBlock extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: _ink(context).withValues(alpha: 0.88),
-            fontSize: 36,
+            fontSize: 44,
             fontWeight: FontWeight.w500,
             letterSpacing: -0.4,
           ),
@@ -2356,9 +2585,9 @@ class _TitleBlock extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: _ink(context).withValues(alpha: 0.55),
-              fontSize: 22,
-              fontWeight: FontWeight.w400,
+              color: _ink(context).withValues(alpha: 0.6),
+              fontSize: 30,
+              fontWeight: FontWeight.w500,
               letterSpacing: 0.4,
             ),
           ),
@@ -2379,15 +2608,15 @@ class _Branding extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const _AppIcon(size: 46),
+            const _AppIcon(size: 58),
             const SizedBox(width: 14),
             Text(
               'Constanza Músicas',
               style: TextStyle(
                 color: _ink(context).withValues(alpha: 0.92),
-                fontSize: 24,
+                fontSize: 30,
                 fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
+                letterSpacing: 0.4,
               ),
             ),
           ],
@@ -2397,7 +2626,7 @@ class _Branding extends StatelessWidget {
           'Sua música. Seu silêncio. Seu momento.',
           style: TextStyle(
             color: _ink(context).withValues(alpha: 0.55),
-            fontSize: 17,
+            fontSize: 22,
             fontStyle: FontStyle.italic,
             letterSpacing: 0.3,
           ),
@@ -2480,10 +2709,12 @@ class _RecapFrame extends StatelessWidget {
     required this.monthLabel,
     required this.accent,
     required this.child,
+    this.pill = 'RETROSPETIVA',
   });
   final String monthLabel;
   final Color accent;
   final Widget child;
+  final String pill;
 
   @override
   Widget build(BuildContext context) {
@@ -2496,7 +2727,7 @@ class _RecapFrame extends StatelessWidget {
           right: 96,
           child: Row(
             children: [
-              _KindPill(label: 'RETROSPETIVA', accent: accent),
+              _KindPill(label: pill, accent: accent),
               const Spacer(),
               const _BrandMark(compact: true),
             ],
@@ -2562,6 +2793,122 @@ class _RecapLabel extends StatelessWidget {
       letterSpacing: 4,
     ),
   );
+}
+
+/// Poster de lista: nome da playlist em grande e as músicas numeradas.
+class _TrackListPoster extends StatelessWidget {
+  const _TrackListPoster({
+    required this.title,
+    required this.subtitle,
+    required this.tracks,
+    required this.palette,
+    required this.artImage,
+  });
+  final String title;
+  final String subtitle;
+  final List<Song> tracks;
+  final ArtworkPalette palette;
+  final ui.Image? artImage;
+
+  static const _shown = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = _toneAccent(context, palette.vibrant);
+    final ink = _ink(context);
+    final top = tracks.take(_shown).toList();
+    final extra = tracks.length - top.length;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _RecapBackground(palette: palette, artImage: artImage),
+        _RecapFrame(
+          monthLabel: subtitle,
+          accent: accent,
+          pill: 'PLAYLIST',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 104,
+                  height: 1.0,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -4,
+                ),
+              ),
+              const SizedBox(height: 70),
+              for (var i = 0; i < top.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 26),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 84,
+                        child: Text(
+                          '${i + 1}'.padLeft(2, '0'),
+                          style: TextStyle(
+                            color: i == 0 ? accent : ink.withValues(alpha: 0.4),
+                            fontSize: 40,
+                            fontWeight: FontWeight.w900,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              top[i].title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 38,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.6,
+                              ),
+                            ),
+                            Text(
+                              top[i].artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: ink.withValues(alpha: 0.6),
+                                fontSize: 26,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (extra > 0)
+                Padding(
+                  padding: const EdgeInsets.only(left: 84),
+                  child: Text(
+                    '+ $extra ${extra == 1 ? "música" : "músicas"}',
+                    style: TextStyle(
+                      color: ink.withValues(alpha: 0.5),
+                      fontSize: 28,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _RecapSummaryPoster extends StatelessWidget {

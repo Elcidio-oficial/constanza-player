@@ -4,36 +4,6 @@ part of '../settings_page.dart';
 // WIDGETS AUXILIARES
 // ============================================================
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.title,
-    required this.theme,
-    required this.colors,
-  });
-  final String title;
-  final ThemeData theme;
-  final ColorScheme colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.sm,
-      ),
-      child: Text(
-        title,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: colors.fadedText(0.35),
-          letterSpacing: 1.5,
-        ),
-      ),
-    );
-  }
-}
-
 /// Sistema / Claro / Escuro — controlo segmentado no topo da Aparência.
 class _ThemeModeSelector extends StatelessWidget {
   const _ThemeModeSelector({required this.mode, required this.onChanged});

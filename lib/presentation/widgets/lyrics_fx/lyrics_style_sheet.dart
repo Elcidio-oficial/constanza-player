@@ -215,7 +215,11 @@ class _BackdropTile extends StatelessWidget {
                       Icons.block_rounded,
                       color: scheme.onSurface.withValues(alpha: 0.3),
                     )
-                  : LyricsBackdropView(kind: kind, colors: colors, animate: selected),
+                  : LyricsBackdropView(
+                      kind: kind,
+                      colors: colors,
+                      animate: selected,
+                    ),
             ),
             const SizedBox(height: 6),
             Text(

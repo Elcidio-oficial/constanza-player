@@ -12,6 +12,7 @@ import 'package:constanza_player/domain/entities/song.dart';
 import 'package:constanza_player/presentation/providers/library_provider.dart';
 import 'package:constanza_player/presentation/providers/theme_provider.dart';
 import 'package:constanza_player/presentation/widgets/artwork_image.dart';
+import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
 
 /// Página de gestão de Pastas de Música da Biblioteca.
 ///
@@ -200,6 +201,15 @@ class _FoldersPageState extends ConsumerState<FoldersPage> {
       ..._folderSongs.keys,
       ..._selectedFolders,
     }.toList()..sort();
+    // O tutorial só deixa avançar depois de haver uma pasta marcada.
+    final anySelected = _selectedFolders.any(
+      (f) => _includedCount(f) > 0 || (_folderSongs[f] ?? const []).isEmpty,
+    );
+    if (TutorialSignals.foldersSelected.value != anySelected) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => TutorialSignals.foldersSelected.value = anySelected,
+      );
+    }
 
     return PopScope(
       canPop: !_dirty,
@@ -243,14 +253,17 @@ class _FoldersPageState extends ConsumerState<FoldersPage> {
                     ),
                   )
                 else
-                  TextButton(
-                    onPressed: _applyChanges,
-                    child: Text(
-                      AppLocalizations.of(context).foldersApply,
-                      style: TextStyle(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
+                  TutorialAnchor(
+                    id: TutorialAnchors.foldersApply,
+                    child: TextButton(
+                      onPressed: _applyChanges,
+                      child: Text(
+                        AppLocalizations.of(context).foldersApply,
+                        style: TextStyle(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
                   ),
@@ -441,7 +454,7 @@ class _FoldersPageState extends ConsumerState<FoldersPage> {
                   final included = _includedCount(folder);
                   final total = songs.length;
 
-                  return _FolderTile(
+                  final tile = _FolderTile(
                     folderPath: folder,
                     songs: songs,
                     checkState: checkState,
@@ -450,6 +463,9 @@ class _FoldersPageState extends ConsumerState<FoldersPage> {
                     onToggle: () => _toggleFolder(folder),
                     onEnter: () => _openFolderSongs(folder, songs),
                   );
+                  return index == 0
+                      ? TutorialAnchor(id: 'folders.first', child: tile)
+                      : tile;
                 },
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 120)),

@@ -32,6 +32,7 @@ import 'package:constanza_player/presentation/pages/settings/equalizer_page.dart
 import 'package:constanza_player/presentation/pages/library/folders_page.dart';
 import 'package:constanza_player/presentation/pages/car_mode/car_mode_page.dart';
 import 'package:constanza_player/presentation/pages/mini_player/mini_player_page.dart';
+import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
@@ -45,7 +46,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/splash',
         builder: (context, state) => SplashPage(
           onComplete: () async {
-            final granted = await PermissionService.hasAudioPermission();
+            final granted = await PermissionService.hasAudioPermission()
+                .catchError((Object _) => false);
             if (context.mounted) {
               if (granted) {
                 context.go('/home');
@@ -58,8 +60,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/onboarding',
-        builder: (context, state) =>
-            OnboardingPage(onComplete: () => context.go('/home')),
+        builder: (context, state) => OnboardingPage(
+          onComplete: () async {
+            // Primeira vez: o Início abre o percurso guiado.
+            await TutorialProgress.setFirstRunPending(true);
+            if (context.mounted) context.go('/home');
+          },
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
@@ -72,7 +79,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 pageBuilder: (context, state) => buildPageWithDefaultTransition(
                   context,
                   state,
-                  const HomePage(),
+                  const TutorialTrigger(
+                    module: TutorialModule.home,
+                    child: HomePage(),
+                  ),
                 ),
               ),
             ],
@@ -84,7 +94,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 pageBuilder: (context, state) => buildPageWithDefaultTransition(
                   context,
                   state,
-                  const SongsPage(),
+                  const TutorialTrigger(
+                    module: TutorialModule.songs,
+                    child: SongsPage(),
+                  ),
                 ),
               ),
             ],
@@ -96,7 +109,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 pageBuilder: (context, state) => buildPageWithDefaultTransition(
                   context,
                   state,
-                  const PlaylistsPage(),
+                  const TutorialTrigger(
+                    module: TutorialModule.playlists,
+                    child: PlaylistsPage(),
+                  ),
                 ),
               ),
             ],
@@ -108,7 +124,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 pageBuilder: (context, state) => buildPageWithDefaultTransition(
                   context,
                   state,
-                  const SearchPage(),
+                  const TutorialTrigger(
+                    module: TutorialModule.search,
+                    child: SearchPage(),
+                  ),
                 ),
               ),
             ],
@@ -120,7 +139,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 pageBuilder: (context, state) => buildPageWithDefaultTransition(
                   context,
                   state,
-                  const SettingsPage(),
+                  const TutorialTrigger(
+                    module: TutorialModule.settings,
+                    child: SettingsPage(),
+                  ),
                 ),
               ),
             ],
@@ -133,7 +155,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => buildPageWithDefaultTransition(
           context,
           state,
-          const NowPlayingPage(),
+          const TutorialTrigger(
+            module: TutorialModule.nowPlaying,
+            child: NowPlayingPage(),
+          ),
         ),
       ),
       GoRoute(
@@ -216,13 +241,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/recap',
-        pageBuilder: (context, state) =>
-            buildPageWithDefaultTransition(context, state, const RecapPage()),
+        pageBuilder: (context, state) => buildPageWithDefaultTransition(
+          context,
+          state,
+          const TutorialTrigger(
+            module: TutorialModule.recap,
+            child: RecapPage(),
+          ),
+        ),
       ),
       GoRoute(
         path: '/moments',
-        pageBuilder: (context, state) =>
-            buildPageWithDefaultTransition(context, state, const MomentsPage()),
+        pageBuilder: (context, state) => buildPageWithDefaultTransition(
+          context,
+          state,
+          const TutorialTrigger(
+            module: TutorialModule.moments,
+            child: MomentsPage(),
+          ),
+        ),
       ),
       GoRoute(
         path: '/history',
@@ -242,7 +279,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => buildPageWithDefaultTransition(
           context,
           state,
-          const EqualizerPage(),
+          const TutorialTrigger(
+            module: TutorialModule.equalizer,
+            child: EqualizerPage(),
+          ),
         ),
       ),
       GoRoute(

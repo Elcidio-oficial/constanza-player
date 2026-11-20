@@ -1,17 +1,14 @@
-import 'package:flutter/material.dart';
-import 'package:constanza_player/presentation/widgets/brand_logo.dart';
-import 'package:constanza_player/core/theme/color_scheme_x.dart';
-import 'package:constanza_player/l10n/gen/app_localizations.dart';
-import 'package:constanza_player/services/permission_service.dart';
-import 'package:go_router/go_router.dart';
+import 'dart:math' as math;
 
-/// Onboarding premium de 3 páginas com PageView.
-///
-/// Página 1: Boas-vindas — branding + proposta de valor
-/// Página 2: Funcionalidades — destaques visuais
-/// Página 3: Permissão — solicita acesso ao áudio
-///
-/// Exibido uma única vez (controlado pelo flag em main.dart).
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:constanza_player/l10n/gen/app_localizations.dart';
+import 'package:constanza_player/presentation/widgets/brand_logo.dart';
+import 'package:constanza_player/services/permission_service.dart';
+
+/// Primeira abertura: três passos (apresentação, o que a app faz, acesso
+/// às músicas). Editorial: títulos grandes à esquerda, um disco de vinil
+/// que roda devagar, listas com filetes em vez de cartões.
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key, required this.onComplete});
 
@@ -22,39 +19,28 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage>
-    with TickerProviderStateMixin {
-  final _pageController = PageController();
-  int _currentPage = 0;
+    with SingleTickerProviderStateMixin {
+  final _pages = PageController();
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 9),
+  )..repeat();
+  int _page = 0;
   bool _requesting = false;
   bool _denied = false;
 
-  late final AnimationController _bgAnim;
-
-  @override
-  void initState() {
-    super.initState();
-    _bgAnim = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 12),
-    )..repeat(reverse: true);
-  }
-
   @override
   void dispose() {
-    _pageController.dispose();
-    _bgAnim.dispose();
+    _pages.dispose();
+    _spin.dispose();
     super.dispose();
   }
 
-  void _nextPage() {
-    if (_currentPage < 2) {
-      _pageController.animateToPage(
-        _currentPage + 1,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeOutCubic,
-      );
-    }
-  }
+  void _next() => _pages.animateToPage(
+    _page + 1,
+    duration: const Duration(milliseconds: 520),
+    curve: Curves.easeOutCubic,
+  );
 
   Future<void> _requestPermission() async {
     if (_requesting) return;
@@ -62,26 +48,24 @@ class _OnboardingPageState extends State<OnboardingPage>
       _requesting = true;
       _denied = false;
     });
-
     final granted = await PermissionService.requestAudioPermission();
     if (!mounted) return;
-
     if (granted) {
       widget.onComplete();
-    } else {
-      final permanent = await PermissionService.isPermanentlyDenied();
-      if (!mounted) return;
-      setState(() {
-        _requesting = false;
-        _denied = true;
-      });
-      if (permanent) _showSettingsDialog();
+      return;
     }
+    final permanent = await PermissionService.isPermanentlyDenied();
+    if (!mounted) return;
+    setState(() {
+      _requesting = false;
+      _denied = true;
+    });
+    if (permanent) _showSettingsDialog();
   }
 
   void _showSettingsDialog() {
     final l10n = AppLocalizations.of(context);
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.permissionPermanentlyDenied),
@@ -108,178 +92,113 @@ class _OnboardingPageState extends State<OnboardingPage>
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final l10n = AppLocalizations.of(context);
+    final last = _page == 2;
 
     return Scaffold(
       backgroundColor: colors.surface,
       body: Stack(
         children: [
-          // Animated gradient background
+          // Disco: entra cortado no canto e afasta-se ao avançar.
           AnimatedBuilder(
-            animation: _bgAnim,
-            builder: (_, __) => Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    colors.surface,
-                    Color.lerp(
-                      colors.surface,
-                      colors.primary.withValues(alpha: 0.08),
-                      _bgAnim.value,
-                    )!,
-                  ],
+            animation: Listenable.merge([_spin, _pages]),
+            builder: (context, _) {
+              final p = _pages.hasClients && _pages.position.haveDimensions
+                  ? (_pages.page ?? 0)
+                  : 0.0;
+              final screen = MediaQuery.sizeOf(context);
+              // Só no topo: nunca chega ao texto, que está em baixo.
+              final d = math.min(screen.width * 0.95, screen.height * 0.5);
+              return Positioned(
+                top: MediaQuery.paddingOf(context).top + 36 - p * 40,
+                right: -d * 0.28 - p * d * 0.3,
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: (1 - p).clamp(0.0, 1.0),
+                    child: Transform.rotate(
+                      angle: _spin.value * 2 * math.pi,
+                      child: _Vinyl(size: d),
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
-
-          // Pages
           SafeArea(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: PageView(
-                    controller: _pageController,
-                    onPageChanged: (i) => setState(() => _currentPage = i),
-                    physics: const ClampingScrollPhysics(),
-                    children: [
-                      _WelcomePage(theme: theme, colors: colors, l10n: l10n),
-                      _FeaturesPage(theme: theme, colors: colors, l10n: l10n),
-                      _PermissionRequestPage(
-                        theme: theme,
-                        colors: colors,
-                        requesting: _requesting,
-                        denied: _denied,
-                        onRequest: _requestPermission,
-                        l10n: l10n,
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Bottom: dots + button
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(32, 0, 32, 48),
+                  padding: const EdgeInsets.fromLTRB(28, 16, 28, 0),
                   child: Row(
                     children: [
-                      // Page dots
-                      Row(
-                        children: List.generate(3, (i) {
-                          final active = i == _currentPage;
-                          return AnimatedContainer(
+                      for (var i = 0; i < 3; i++) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        Expanded(
+                          child: AnimatedContainer(
                             duration: const Duration(milliseconds: 300),
-                            margin: const EdgeInsets.only(right: 8),
-                            width: active ? 24 : 8,
-                            height: 8,
+                            height: 3,
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(4),
-                              color: active
-                                  ? colors.primary
-                                  : colors.onSurface.withValues(alpha: 0.15),
-                            ),
-                          );
-                        }),
-                      ),
-
-                      const Spacer(),
-
-                      // Action button
-                      if (_currentPage < 2)
-                        FilledButton(
-                          onPressed: _nextPage,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: colors.primary,
-                            foregroundColor: colors.onPrimary,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 32,
-                              vertical: 16,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(2),
+                              color: i <= _page
+                                  ? colors.onSurface
+                                  : colors.onSurface.withValues(alpha: 0.14),
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _currentPage == 0
-                                    ? l10n.onboardingStart
-                                    : l10n.onboardingNext,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.onPrimary,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 18,
-                                color: colors.onPrimary,
-                              ),
-                            ],
-                          ),
-                        )
-                      else
-                        FilledButton(
-                          onPressed: _requesting ? null : _requestPermission,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: colors.primary,
-                            foregroundColor: colors.onPrimary,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 32,
-                              vertical: 16,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          child: _requesting
-                              ? SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    color: colors.onPrimary,
-                                  ),
-                                )
-                              : Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      l10n.permissionAllow,
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                            color: colors.onPrimary,
-                                          ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Icon(
-                                      Icons.lock_open_rounded,
-                                      size: 18,
-                                      color: colors.onPrimary,
-                                    ),
-                                  ],
-                                ),
                         ),
+                      ],
                     ],
                   ),
                 ),
-
-                if (_denied && _currentPage == 2)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: TextButton(
-                      onPressed: _requestPermission,
-                      child: Text(
-                        'Tentar novamente',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.primary,
+                Expanded(
+                  child: PageView(
+                    controller: _pages,
+                    onPageChanged: (i) => setState(() => _page = i),
+                    children: [
+                      _Welcome(l10n: l10n),
+                      _WhatItDoes(l10n: l10n),
+                      _Access(l10n: l10n, denied: _denied),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
+                  child: SizedBox(
+                    height: 56,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.onSurface,
+                        foregroundColor: colors.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        textStyle: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
+                      onPressed: last
+                          ? (_requesting ? null : _requestPermission)
+                          : _next,
+                      child: _requesting
+                          ? SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                                color: colors.surface,
+                              ),
+                            )
+                          : Text(
+                              last
+                                  ? (_denied
+                                        ? l10n.onboardingTryAgain
+                                        : l10n.onboardingChooseMusic)
+                                  : _page == 0
+                                  ? l10n.onboardingStart
+                                  : l10n.onboardingNext,
+                            ),
                     ),
                   ),
+                ),
               ],
             ),
           ),
@@ -289,324 +208,214 @@ class _OnboardingPageState extends State<OnboardingPage>
   }
 }
 
-// ============================================================
-// PAGE 1 — Welcome
-// ============================================================
-
-class _WelcomePage extends StatelessWidget {
-  const _WelcomePage({
-    required this.theme,
-    required this.colors,
-    required this.l10n,
-  });
-  final ThemeData theme;
-  final ColorScheme colors;
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 24),
-
-          // Logo
-          const BrandLogo(size: 120),
-
-          const SizedBox(height: 40),
-
-          Text(
-            l10n.onboardingBrandName,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              letterSpacing: 6,
-              fontWeight: FontWeight.w300,
-              color: colors.onSurface,
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          Text(
-            l10n.onboardingBrandSub,
-            style: theme.textTheme.titleMedium?.copyWith(
-              letterSpacing: 3,
-              color: colors.fadedText(0.4),
-              fontWeight: FontWeight.w300,
-            ),
-          ),
-
-          const SizedBox(height: 48),
-
-          Text(
-            l10n.onboardingTagline,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: colors.fadedText(0.55),
-              height: 1.6,
-            ),
-            textAlign: TextAlign.center,
-          ),
-
-          const SizedBox(height: 32),
-        ],
-      ),
-    );
-  }
-}
-
-// ============================================================
-// PAGE 2 — Features
-// ============================================================
-
-class _FeaturesPage extends StatelessWidget {
-  const _FeaturesPage({
-    required this.theme,
-    required this.colors,
-    required this.l10n,
-  });
-  final ThemeData theme;
-  final ColorScheme colors;
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 16),
-
-          Text(
-            l10n.onboardingFeaturesTitle,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: colors.onSurface,
-              letterSpacing: -0.5,
-            ),
-            textAlign: TextAlign.center,
-          ),
-
-          const SizedBox(height: 8),
-
-          Text(
-            l10n.onboardingFeaturesSubtitle,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: colors.fadedText(0.5),
-            ),
-            textAlign: TextAlign.center,
-          ),
-
-          const SizedBox(height: 48),
-
-          _FeatureCard(
-            icon: Icons.palette_rounded,
-            title: l10n.onboardingFeatureColorsTitle,
-            subtitle: l10n.onboardingFeatureColorsDesc,
-            colors: colors,
-            theme: theme,
-          ),
-          const SizedBox(height: 16),
-          _FeatureCard(
-            icon: Icons.equalizer_rounded,
-            title: l10n.onboardingFeatureEqTitle,
-            subtitle: l10n.onboardingFeatureEqDesc,
-            colors: colors,
-            theme: theme,
-          ),
-          const SizedBox(height: 16),
-          _FeatureCard(
-            icon: Icons.auto_awesome_rounded,
-            title: l10n.onboardingFeatureStylesTitle,
-            subtitle: l10n.onboardingFeatureStylesDesc,
-            colors: colors,
-            theme: theme,
-          ),
-          const SizedBox(height: 16),
-          _FeatureCard(
-            icon: Icons.search_rounded,
-            title: l10n.onboardingFeatureSearchTitle,
-            subtitle: l10n.onboardingFeatureSearchDesc,
-            colors: colors,
-            theme: theme,
-          ),
-
-          const SizedBox(height: 32),
-        ],
-      ),
-    );
-  }
-}
-
-class _FeatureCard extends StatelessWidget {
-  const _FeatureCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.colors,
-    required this.theme,
-  });
-
-  final IconData icon;
+/// Bloco de texto comum às três páginas: título grande e corpo.
+class _Statement extends StatelessWidget {
+  const _Statement({required this.title, required this.body, this.below});
   final String title;
-  final String subtitle;
-  final ColorScheme colors;
-  final ThemeData theme;
+  final String body;
+  final Widget? below;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: colors.surfaceContainerHighest.withValues(alpha: 0.5),
-        border: Border.all(color: colors.outline.withValues(alpha: 0.06)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              color: colors.primary.withValues(alpha: 0.1),
-            ),
-            child: Icon(icon, size: 22, color: colors.primary),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colors.onSurface,
-                  ),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return LayoutBuilder(
+      builder: (context, c) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: c.maxHeight - 24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.displaySmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1.2,
+                  height: 1.05,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.fadedText(0.5),
-                  ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                body,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  height: 1.5,
+                  color: colors.onSurface.withValues(alpha: 0.7),
                 ),
-              ],
-            ),
+              ),
+              if (below != null) ...[const SizedBox(height: 28), below!],
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-// ============================================================
-// PAGE 3 — Permission
-// ============================================================
-
-class _PermissionRequestPage extends StatelessWidget {
-  const _PermissionRequestPage({
-    required this.theme,
-    required this.colors,
-    required this.requesting,
-    required this.denied,
-    required this.onRequest,
-    required this.l10n,
-  });
-
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.l10n});
   final AppLocalizations l10n;
-  final ThemeData theme;
-  final ColorScheme colors;
-  final bool requesting;
-  final bool denied;
-  final VoidCallback onRequest;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Statement(title: l10n.onboardingHello, body: l10n.onboardingHelloBody);
+}
+
+class _WhatItDoes extends StatelessWidget {
+  const _WhatItDoes({required this.l10n});
+  final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final items = [
+      (l10n.onboardingItemLyrics, l10n.onboardingItemLyricsDesc),
+      (l10n.onboardingItemSound, l10n.onboardingItemSoundDesc),
+      (l10n.onboardingItemShare, l10n.onboardingItemShareDesc),
+      (l10n.onboardingItemSync, l10n.onboardingItemSyncDesc),
+      (l10n.onboardingItemTags, l10n.onboardingItemTagsDesc),
+      (l10n.onboardingItemStyle, l10n.onboardingItemStyleDesc),
+    ];
+    return _Statement(
+      title: l10n.onboardingWhatTitle,
+      body: l10n.onboardingWhatBody,
+      below: Column(
         children: [
-          const SizedBox(height: 16),
-
-          // Shield icon
-          Container(
-            width: 100,
-            height: 100,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: colors.primaryContainer.withValues(alpha: 0.12),
-              border: Border.all(
-                color: colors.primary.withValues(alpha: 0.15),
-                width: 1.5,
+          for (final (title, desc) in items)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                    color: colors.onSurface.withValues(alpha: 0.12),
+                  ),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    desc,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurface.withValues(alpha: 0.62),
+                    ),
+                  ),
+                ],
               ),
             ),
-            child: Icon(
-              Icons.folder_open_rounded,
-              size: 44,
-              color: colors.primary,
-            ),
-          ),
-
-          const SizedBox(height: 32),
-
-          Text(
-            l10n.permissionTitle,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: colors.onSurface,
-              letterSpacing: -0.5,
-            ),
-            textAlign: TextAlign.center,
-          ),
-
-          const SizedBox(height: 12),
-
-          Text(
-            l10n.permissionDescription,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: colors.fadedText(0.55),
-              height: 1.5,
-            ),
-            textAlign: TextAlign.center,
-          ),
-
-          const SizedBox(height: 40),
-
-          // Privacy assurance
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              color: colors.surfaceContainerHighest.withValues(alpha: 0.4),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.shield_rounded,
-                  size: 20,
-                  color: colors.primary.withValues(alpha: 0.7),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    l10n.onboardingPrivacy,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.fadedText(0.55),
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 32),
         ],
       ),
     );
   }
+}
+
+class _Access extends StatelessWidget {
+  const _Access({required this.l10n, required this.denied});
+  final AppLocalizations l10n;
+  final bool denied;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return _Statement(
+      title: l10n.onboardingAccessTitle,
+      body: l10n.onboardingAccessBody,
+      below: !denied ? null : Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            denied ? Icons.error_outline_rounded : Icons.lock_outline_rounded,
+            size: 18,
+            color: denied
+                ? colors.error
+                : colors.onSurface.withValues(alpha: 0.6),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              denied ? l10n.onboardingDenied : l10n.onboardingPrivacy,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                height: 1.45,
+                color: denied
+                    ? colors.error
+                    : colors.onSurface.withValues(alpha: 0.62),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Disco de vinil desenhado (sulcos e reflexo) com o logótipo no rótulo.
+class _Vinyl extends StatelessWidget {
+  const _Vinyl({required this.size});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(size: Size.square(size), painter: const _VinylPainter()),
+          ClipOval(
+            child: SizedBox.square(
+              dimension: size * 0.34,
+              child: FittedBox(child: BrandLogo(size: size * 0.34)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VinylPainter extends CustomPainter {
+  const _VinylPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2;
+    canvas.drawCircle(c, r, Paint()..color = const Color(0xFF121212));
+    final groove = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (var rr = r * 0.2; rr < r * 0.97; rr += 4) {
+      groove.color = Colors.white.withValues(
+        alpha: (rr / 4).floor() % 4 == 0 ? 0.07 : 0.03,
+      );
+      canvas.drawCircle(c, rr, groove);
+    }
+    final sheen = Paint()
+      ..shader = SweepGradient(
+        colors: [
+          Colors.transparent,
+          Colors.white.withValues(alpha: 0.12),
+          Colors.transparent,
+          Colors.transparent,
+          Colors.white.withValues(alpha: 0.08),
+          Colors.transparent,
+        ],
+        stops: const [0.0, 0.07, 0.16, 0.5, 0.57, 0.66],
+      ).createShader(Rect.fromCircle(center: c, radius: r));
+    canvas.drawCircle(c, r * 0.97, sheen);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -78,6 +78,18 @@ class MediaSeekBar extends StatefulWidget {
   /// Called with a fraction in [0, 1] when the user seeks.
   final ValueChanged<double> onSeek;
 
+  /// Margem horizontal entre a borda do widget e o início da linha: nos
+  /// estilos de Slider é o raio do realce do polegar; nos desenhados, zero.
+  /// Quem desenha por cima da barra (marcas A-B) precisa dela.
+  static double trackInset(MediaBarStyle style) => switch (style) {
+    MediaBarStyle.minimal => 0,
+    MediaBarStyle.glow => 20,
+    MediaBarStyle.gradient => 16,
+    MediaBarStyle.thick => 22,
+    MediaBarStyle.classic => 18,
+    _ => 0,
+  };
+
   bool get _isVisualizer => switch (style) {
     MediaBarStyle.minimal ||
     MediaBarStyle.glow ||

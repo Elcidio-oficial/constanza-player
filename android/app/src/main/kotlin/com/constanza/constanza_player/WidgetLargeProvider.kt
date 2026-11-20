@@ -37,7 +37,8 @@ class WidgetLargeProvider : BaseWidgetProvider() {
             }
             views.setTextViewText(R.id.widget_title, title)
             views.setTextViewText(R.id.widget_artist, artist)
-            views.setImageViewResource(R.id.widget_play_pause, playPauseRes)
+            setPlayPauseClassic(context, views, playPauseRes, artwork)
+            styleControls(context, views, isPlaying, true, true)
             if (artwork != null && backdrop != null) {
                 views.setImageViewBitmap(R.id.widget_artwork, artwork)
                 // Tile atrás da capa na cor média da arte: preenche as sobras sem cortar a capa.

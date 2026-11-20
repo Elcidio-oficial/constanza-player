@@ -9,6 +9,8 @@ import 'package:constanza_player/presentation/providers/theme_provider.dart';
 import 'package:constanza_player/presentation/providers/artwork_provider.dart';
 import 'package:constanza_player/presentation/pages/now_playing/now_playing_page.dart';
 import 'package:constanza_player/presentation/widgets/artwork_image.dart';
+import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
+import 'package:constanza_player/presentation/providers/control_style_provider.dart';
 
 class MiniPlayer extends ConsumerWidget {
   const MiniPlayer({super.key});
@@ -61,6 +63,7 @@ class MiniPlayer extends ConsumerWidget {
     final colors = theme.colorScheme;
     final miniStyle = ref.watch(themeProvider.select((s) => s.miniPlayerStyle));
     final artworkColor = ref.watch(artworkColorProvider);
+    final controlStyle = ref.watch(controlStyleProvider);
 
     // Background by style
     final Color bgColor = switch (miniStyle) {
@@ -152,25 +155,35 @@ class MiniPlayer extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  _MiniControl(
-                    icon: Icons.skip_previous_rounded,
-                    size: 24,
-                    color: _controlColor(miniStyle, artworkColor, colors),
-                    onTap: () => ref.read(playerProvider.notifier).previous(),
-                  ),
-                  const SizedBox(width: AppSpacing.xxs),
-                  // Play/pause — isolated Consumer, only rebuilds on isPlaying
-                  _MiniPlayPause(
-                    miniStyle: miniStyle,
-                    artworkColor: artworkColor,
-                  ),
-                  const SizedBox(width: AppSpacing.xxs),
-                  _MiniControl(
-                    icon: Icons.skip_next_rounded,
-                    size: 24,
-                    color: _controlColor(miniStyle, artworkColor, colors),
-                    onTap: () => ref.read(playerProvider.notifier).next(),
-                  ),
+                  if (controlStyle != ControlStyle.classic) ...[
+                    _StyledMiniControls(
+                      style: controlStyle,
+                      colors: ControlColors.of(
+                        _playBtnColor(miniStyle, artworkColor, colors),
+                        _controlColor(miniStyle, artworkColor, colors),
+                      ),
+                    ),
+                  ] else ...[
+                    _MiniControl(
+                      icon: Icons.skip_previous_rounded,
+                      size: 24,
+                      color: _controlColor(miniStyle, artworkColor, colors),
+                      onTap: () => ref.read(playerProvider.notifier).previous(),
+                    ),
+                    const SizedBox(width: AppSpacing.xxs),
+                    // Play/pause — isolated Consumer, only rebuilds on isPlaying
+                    _MiniPlayPause(
+                      miniStyle: miniStyle,
+                      artworkColor: artworkColor,
+                    ),
+                    const SizedBox(width: AppSpacing.xxs),
+                    _MiniControl(
+                      icon: Icons.skip_next_rounded,
+                      size: 24,
+                      color: _controlColor(miniStyle, artworkColor, colors),
+                      onTap: () => ref.read(playerProvider.notifier).next(),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -231,6 +244,47 @@ class _MiniProgress extends ConsumerWidget {
         ? artworkColor!
         : colors.primary;
     return _ProgressLine(progress: progress, color: progressColor);
+  }
+}
+
+/// Botões do mini leitor no estilo escolhido (só reconstrói com isPlaying).
+class _StyledMiniControls extends ConsumerWidget {
+  const _StyledMiniControls({required this.style, required this.colors});
+  final ControlStyle style;
+  final ControlColors colors;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isPlaying = ref.watch(playerProvider.select((s) => s.isPlaying));
+    final n = ref.read(playerProvider.notifier);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        StyledControlButton(
+          style: style,
+          glyph: ControlGlyph.previous,
+          colors: colors,
+          size: 34,
+          onTap: n.previous,
+        ),
+        const SizedBox(width: 2),
+        StyledControlButton(
+          style: style,
+          glyph: isPlaying ? ControlGlyph.pause : ControlGlyph.play,
+          colors: colors,
+          size: 42,
+          onTap: n.togglePlayPause,
+        ),
+        const SizedBox(width: 2),
+        StyledControlButton(
+          style: style,
+          glyph: ControlGlyph.next,
+          colors: colors,
+          size: 34,
+          onTap: n.next,
+        ),
+      ],
+    );
   }
 }
 

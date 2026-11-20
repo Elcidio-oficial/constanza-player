@@ -22,6 +22,9 @@ import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_backdrop.
 import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_style.dart';
 import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_style_sheet.dart';
 import 'package:constanza_player/presentation/widgets/lyrics_fx/playback_clock.dart';
+import 'package:constanza_player/presentation/providers/control_style_provider.dart';
+import 'package:constanza_player/presentation/pages/idle/idle_player_page.dart';
+import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
 
 // Seções da tela
 part 'parts/layouts.dart';
@@ -61,6 +64,7 @@ class _CarModePageState extends ConsumerState<CarModePage>
   @override
   void initState() {
     super.initState();
+    IdleWatcher.blockers++;
 
     _artworkCtrl = AnimationController(
       vsync: this,
@@ -88,6 +92,7 @@ class _CarModePageState extends ConsumerState<CarModePage>
 
   @override
   void dispose() {
+    IdleWatcher.blockers--;
     _keepScreenOn(false);
     _artworkCtrl.dispose();
     _bannerCtrl.dispose();

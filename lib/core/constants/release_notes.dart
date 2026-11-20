@@ -44,8 +44,8 @@ class ReleaseNotes {
 /// programa). Ao mudar a versão no pubspec, atualize [currentReleaseNotes];
 /// `test/release_notes_test.dart` falha se ficarem desalinhadas.
 final currentReleaseNotes = ReleaseNotes(
-  version: '1.8.0',
-  date: DateTime(2026, 11, 3),
+  version: '1.8.1',
+  date: DateTime(2026, 11, 5),
   highlights: const [
     ReleaseNoteItem(
       icon: Icons.threesixty_rounded,
@@ -93,6 +93,10 @@ final currentReleaseNotes = ReleaseNotes(
     ),
   ],
   fixesPt: const [
+    'Os botões tocar, anterior e próxima dos widgets funcionam com o app '
+        'fechado, sem o abrir.',
+    'Arranque mais rápido, sem a animação de abertura.',
+    'Aviso dentro do app quando há uma nova versão na Play Store.',
     'Modo claro em todo o app e widgets redesenhados.',
     'Os widgets Grande e Capa passam a 4 colunas e ajustam-se quando '
         'estreitos.',
@@ -101,6 +105,10 @@ final currentReleaseNotes = ReleaseNotes(
     'Reprodução mais estável, sem falhas com o equalizador ligado.',
   ],
   fixesEn: const [
+    'The widgets\' play, previous and next buttons work with the app closed, '
+        'without opening it.',
+    'Faster startup, without the opening animation.',
+    'In-app notice when a new version is available on the Play Store.',
     'Light mode across the app and redesigned widgets.',
     'The Large and Cover widgets are now 4 columns wide and adapt when '
         'narrow.',

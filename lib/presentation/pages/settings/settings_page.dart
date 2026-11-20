@@ -33,6 +33,13 @@ import 'package:constanza_player/presentation/pages/settings/equalizer_page.dart
 import 'package:constanza_player/presentation/pages/library/duplicates_page.dart';
 import 'package:constanza_player/core/utils/app_page_route.dart';
 import 'package:go_router/go_router.dart';
+import 'package:constanza_player/presentation/providers/moments_provider.dart';
+import 'package:constanza_player/presentation/pages/settings/tutorials_page.dart';
+import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
+import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
+import 'package:constanza_player/presentation/providers/control_style_provider.dart';
+import 'package:constanza_player/presentation/pages/idle/idle_player_page.dart';
+import 'package:flutter/services.dart';
 
 // Seções da tela
 part 'parts/widgets.dart';
@@ -41,19 +48,72 @@ part 'parts/color_style_option.dart';
 part 'parts/custom_np_colors_sheet.dart';
 part 'parts/diagnostics_sheet.dart';
 part 'parts/backup_sheet.dart';
+part 'parts/categories.dart';
+part 'parts/controls_sheet.dart';
 
 /// Página de Configurações — personalização completa do Constanza.
+///
+/// Sem [category] mostra a lista de pastas (categorias); cada pasta abre
+/// outra instância desta página só com o conteúdo dessa categoria — assim
+/// os diálogos e folhas continuam definidos num único sítio.
 class SettingsPage extends ConsumerWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key}) : _category = null;
+  const SettingsPage._folder(this._category);
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  final _SettingsCategory? _category;
+
+  Widget _buildPage(
+    BuildContext context,
+    WidgetRef ref,
+    Map<_SettingsCategory, List<Widget>> groups,
+  ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final themeState = ref.watch(themeProvider);
-    final audioState = ref.watch(audioSettingsProvider);
-    final libState = ref.watch(libraryProvider);
     final l10n = AppLocalizations.of(context);
+    final cat = _category;
+
+    if (cat != null) {
+      return Scaffold(
+        backgroundColor: BackgroundHelper.scaffoldColor(colors, themeState),
+        appBar: AppBar(
+          backgroundColor: BackgroundHelper.appBarColor(colors, themeState),
+          title: Text(_categoryTitle(l10n, cat)),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.only(
+            top: AppSpacing.sm,
+            bottom: AppSpacing.xxl,
+          ),
+          children: groups[cat] ?? const [],
+        ),
+      );
+    }
+
+    final audio = ref.watch(audioSettingsProvider);
+    // Ordem das pastas, em blocos separados por espaço (sem cabeçalhos).
+    const blocks = [
+      [
+        _SettingsCategory.appearance,
+        _SettingsCategory.nowPlaying,
+        _SettingsCategory.lyrics,
+      ],
+      [_SettingsCategory.sound, _SettingsCategory.playback],
+      [
+        _SettingsCategory.library,
+        _SettingsCategory.data,
+        _SettingsCategory.general,
+      ],
+      [_SettingsCategory.help, _SettingsCategory.about],
+    ];
+
+    String summary(_SettingsCategory c) => switch (c) {
+      _SettingsCategory.sound =>
+        audio.eqEnabled
+            ? '${l10n.settingsEqualizer}: ${audio.currentPreset.name}'
+            : l10n.settingsCatSoundDesc,
+      _ => _categoryDesc(l10n, c),
+    };
 
     return Scaffold(
       backgroundColor: BackgroundHelper.scaffoldColor(colors, themeState),
@@ -68,331 +128,428 @@ class SettingsPage extends ConsumerWidget {
       ),
       body: ListView(
         padding: const EdgeInsets.only(
-          top: AppSpacing.xs,
+          top: AppSpacing.sm,
           bottom: AppSpacing.xxl,
         ),
         children: [
-          // ========================================
-          // APARÊNCIA
-          // ========================================
-          _SectionHeader(
-            title: l10n.settingsAppearance,
-            theme: theme,
-            colors: colors,
-          ),
-          _SettingsGroup(
-            colors: colors,
-            children: [
-              _ThemeModeSelector(
-                mode: themeState.themeMode,
-                onChanged: ref.read(themeProvider.notifier).setThemeMode,
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.wallpaper_outlined,
-                title: l10n.settingsAppBackground,
-                subtitle: switch (themeState.backgroundType) {
-                  BackgroundType.none => l10n.settingsBackgroundOff,
-                  BackgroundType.gradient =>
-                    themeState.currentGradient?.name ??
-                        l10n.settingsBackgroundGradient,
-                  BackgroundType.image => l10n.settingsBackgroundCustomImage,
-                },
+          for (final (bi, block) in blocks.indexed) ...[
+            if (bi > 0) const SizedBox(height: AppSpacing.lg),
+            TutorialAnchor(
+              id: bi == 0
+                  ? TutorialAnchors.settingsCategories
+                  : 'settings.block$bi',
+              child: _SettingsGroup(
                 colors: colors,
-                theme: theme,
-                onTap: () => Navigator.push(
-                  context,
-                  AppPageRoute(page: const BackgroundSettingsPage()),
-                ),
+                children: [
+                  for (final (i, c) in block.indexed) ...[
+                    if (i > 0) _divider(colors),
+                    TutorialAnchor(
+                      id: 'settings.folder.${c.name}',
+                      child: _SettingsTile(
+                        icon: _categoryIcon(c),
+                        title: _categoryTitle(l10n, c),
+                        subtitle: summary(c),
+                        colors: colors,
+                        theme: theme,
+                        onTap: () => Navigator.of(
+                          context,
+                        ).push(AppPageRoute(page: SettingsPage._folder(c))),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ],
-          ),
-
-          // ========================================
-          // TEMAS PRÉ-DEFINIDOS
-          // ========================================
-          _SectionHeader(
-            title: l10n.settingsThemes,
-            theme: theme,
-            colors: colors,
-          ),
-          SizedBox(
-            height: 120,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              scrollDirection: Axis.horizontal,
-              itemCount: ThemePresets.all.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (context, index) {
-                final preset = ThemePresets.all[index];
-                return GestureDetector(
-                  onTap: () {
-                    ref.read(themeProvider.notifier).applyThemePreset(preset);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(l10n.snackbarThemeApplied(preset.name)),
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  },
-                  child: Container(
-                    width: 100,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: preset.previewColors,
-                      ),
-                      border: Border.all(
-                        color: colors.outline.withValues(alpha: 0.12),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Icon(preset.icon, color: Colors.white, size: 28),
-                        const SizedBox(height: 8),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.45),
-                            borderRadius: const BorderRadius.vertical(
-                              bottom: Radius.circular(15),
-                            ),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                preset.name,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 11,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+            ),
+          ],
+          const SizedBox(height: AppSpacing.xl),
+          Center(
+            child: Text(
+              '${AppConstants.appName} · v${AppConstants.appVersion}',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.fadedText(0.3),
+              ),
             ),
           ),
+        ],
+      ),
+    );
+  }
 
-          const SizedBox(height: AppSpacing.sm),
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final themeState = ref.watch(themeProvider);
+    final audioState = ref.watch(audioSettingsProvider);
+    final libState = ref.watch(libraryProvider);
+    final l10n = AppLocalizations.of(context);
 
-          // ========================================
-          // INTERFACE
-          // ========================================
-          _SectionHeader(
-            title: l10n.settingsInterface,
-            theme: theme,
-            colors: colors,
+    final lyricsCount = BackupService.lyricsCount();
+    // A lista de pastas não precisa de construir o conteúdo de todas.
+    if (_category == null) return _buildPage(context, ref, const {});
+
+    final groups = <_SettingsCategory, List<Widget>>{
+      // ========================================
+      // APARÊNCIA
+      // ========================================
+      _SettingsCategory.appearance: [
+        _SettingsGroup(
+          colors: colors,
+          children: [
+            _ThemeModeSelector(
+              mode: themeState.themeMode,
+              onChanged: ref.read(themeProvider.notifier).setThemeMode,
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.wallpaper_outlined,
+              title: l10n.settingsAppBackground,
+              subtitle: switch (themeState.backgroundType) {
+                BackgroundType.none => l10n.settingsBackgroundOff,
+                BackgroundType.gradient =>
+                  themeState.currentGradient?.name ??
+                      l10n.settingsBackgroundGradient,
+                BackgroundType.image => l10n.settingsBackgroundCustomImage,
+              },
+              colors: colors,
+              theme: theme,
+              onTap: () => Navigator.push(
+                context,
+                AppPageRoute(page: const BackgroundSettingsPage()),
+              ),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.palette_outlined,
+              title: l10n.settingsCustomColors,
+              subtitle: themeState.useCustomNpColors
+                  ? l10n.settingsCustomColorsActive
+                  : l10n.settingsCustomColorsExtract,
+              colors: colors,
+              theme: theme,
+              onTap: () => _showCustomNpColorsSheet(context, ref),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md + 4,
+            AppSpacing.md,
+            AppSpacing.md,
+            AppSpacing.xs,
           ),
-          _SettingsGroup(
-            colors: colors,
-            children: [
-              _SettingsTile(
-                icon: Icons.play_circle_outline_rounded,
-                title: l10n.settingsNowPlayingStyle,
-                subtitle: themeState.nowPlayingStyleLabel(l10n),
-                colors: colors,
-                theme: theme,
-                onTap: () => _showNowPlayingStyleDialog(context, ref),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.gradient_rounded,
-                title: l10n.settingsNowPlayingColor,
-                subtitle: themeState.nowPlayingColorStyleLabel(l10n),
-                colors: colors,
-                theme: theme,
-                onTap: () => _showNowPlayingColorStyleDialog(context, ref),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.dock_rounded,
-                title: l10n.settingsNavBar,
-                subtitle: themeState.navBarStyleLabel(l10n),
-                colors: colors,
-                theme: theme,
-                onTap: () => _showNavBarStyleDialog(context, ref),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.queue_music_rounded,
-                title: l10n.settingsMiniPlayer,
-                subtitle: themeState.miniPlayerStyleLabel(l10n),
-                colors: colors,
-                theme: theme,
-                onTap: () => _showMiniPlayerStyleDialog(context, ref),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.linear_scale_rounded,
-                title: l10n.settingsProgressBar,
-                subtitle: themeState.mediaBarStyleLabel(l10n),
-                colors: colors,
-                theme: theme,
-                onTap: () => _showMediaBarStyleDialog(context, ref),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.brush_rounded,
-                title: l10n.lyricsStyleTitle,
-                subtitle: () {
-                  final s = ref.watch(lyricsStyleProvider);
-                  return '${lyricsMotionLabel(l10n, s.motion)} · ${lyricsEffectLabel(l10n, s.effect)}';
-                }(),
-                colors: colors,
-                theme: theme,
-                onTap: () => showLyricsStyleSheet(context),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.palette_outlined,
-                title: l10n.settingsCustomColors,
-                subtitle: themeState.useCustomNpColors
-                    ? l10n.settingsCustomColorsActive
-                    : l10n.settingsCustomColorsExtract,
-                colors: colors,
-                theme: theme,
-                onTap: () => _showCustomNpColorsSheet(context, ref),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.language_rounded,
-                title: AppLocalizations.of(context).settingsLanguage,
-                subtitle: switch (themeState.languageCode) {
-                  'en' => AppLocalizations.of(context).settingsLanguageEnglish,
-                  'pt' => AppLocalizations.of(
-                    context,
-                  ).settingsLanguagePortuguese,
-                  _ => AppLocalizations.of(context).settingsLanguageSystem,
+          child: Text(
+            l10n.settingsThemes,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colors.fadedText(0.5),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 120,
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            scrollDirection: Axis.horizontal,
+            itemCount: ThemePresets.all.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final preset = ThemePresets.all[index];
+              return GestureDetector(
+                onTap: () {
+                  ref.read(themeProvider.notifier).applyThemePreset(preset);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(l10n.snackbarThemeApplied(preset.name)),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
                 },
-                colors: colors,
-                theme: theme,
-                onTap: () => _showLanguageDialog(context, ref),
-              ),
-            ],
-          ),
-
-          // ========================================
-          // REPRODUÇÃO
-          // ========================================
-          _SectionHeader(
-            title: l10n.settingsPlayback,
-            theme: theme,
-            colors: colors,
-          ),
-          _SettingsGroup(
-            colors: colors,
-            children: [
-              _SettingsTile(
-                icon: Icons.equalizer_rounded,
-                title: l10n.settingsEqualizer,
-                subtitle: audioState.eqEnabled
-                    ? audioState.currentPreset.name
-                    : l10n.settingsEqualizerOff,
-                colors: colors,
-                theme: theme,
-                onTap: () => Navigator.push(
-                  context,
-                  AppPageRoute(page: const EqualizerPage()),
-                ),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.swap_horiz_rounded,
-                title: l10n.settingsCrossfade,
-                subtitle: audioState.crossfadeLabel,
-                colors: colors,
-                theme: theme,
-                onTap: () => _showCrossfadeDialog(context, ref),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.volume_up_outlined,
-                title: l10n.settingsVolumeNormalization,
-                subtitle: l10n.settingsVolumeNormalizationDesc,
-                colors: colors,
-                theme: theme,
-                trailing: Switch.adaptive(
-                  value: audioState.volumeNormalization,
-                  onChanged: (_) => ref
-                      .read(audioSettingsProvider.notifier)
-                      .toggleVolumeNormalization(),
-                  trackOutlineColor: WidgetStatePropertyAll(
-                    colors.onSurface.withValues(alpha: 0.15),
+                child: Container(
+                  width: 100,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: preset.previewColors,
+                    ),
+                    border: Border.all(
+                      color: colors.outline.withValues(alpha: 0.12),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Icon(preset.icon, color: Colors.white, size: 28),
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          borderRadius: const BorderRadius.vertical(
+                            bottom: Radius.circular(15),
+                          ),
+                        ),
+                        child: Text(
+                          preset.name,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 11,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+              );
+            },
+          ),
+        ),
+
+        // ========================================
+        // A TOCAR E NAVEGAÇÃO
+        // ========================================
+      ],
+      _SettingsCategory.nowPlaying: [
+        _SettingsGroup(
+          colors: colors,
+          children: [
+            _SettingsTile(
+              icon: Icons.play_circle_fill_rounded,
+              title: l10n.controlStyleTitle,
+              subtitle: controlStyleName(l10n, ref.watch(controlStyleProvider)),
+              colors: colors,
+              theme: theme,
+              onTap: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                showDragHandle: true,
+                backgroundColor: colors.surfaceContainer,
+                builder: (_) => const _ControlStyleSheet(),
               ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.speed_rounded,
-                title: l10n.settingsPlaybackSpeed,
-                subtitle: audioState.speedLabel,
-                colors: colors,
-                theme: theme,
-                onTap: () => _showSpeedDialog(context, ref),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.timer_outlined,
-                title: l10n.settingsSleepTimer,
-                subtitle: audioState.sleepTimerLabel,
-                colors: colors,
-                theme: theme,
-                onTap: () => _showSleepTimerDialog(context, ref),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.graphic_eq_rounded,
-                title: l10n.settingsGapless,
-                subtitle: l10n.settingsGaplessDesc,
-                colors: colors,
-                theme: theme,
-                trailing: Switch.adaptive(
-                  value: audioState.gaplessPlayback,
-                  onChanged: (_) =>
-                      ref.read(audioSettingsProvider.notifier).toggleGapless(),
-                  trackOutlineColor: WidgetStatePropertyAll(
-                    colors.onSurface.withValues(alpha: 0.15),
-                  ),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.play_circle_outline_rounded,
+              title: l10n.settingsNowPlayingStyle,
+              subtitle: themeState.nowPlayingStyleLabel(l10n),
+              colors: colors,
+              theme: theme,
+              onTap: () => _showNowPlayingStyleDialog(context, ref),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.gradient_rounded,
+              title: l10n.settingsNowPlayingColor,
+              subtitle: themeState.nowPlayingColorStyleLabel(l10n),
+              colors: colors,
+              theme: theme,
+              onTap: () => _showNowPlayingColorStyleDialog(context, ref),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.nightlight_round,
+              title: l10n.idleScreenTitle,
+              subtitle: l10n.idleScreenDesc,
+              colors: colors,
+              theme: theme,
+              onTap: () => ref
+                  .read(idleScreenProvider.notifier)
+                  .set(!ref.read(idleScreenProvider)),
+              trailing: Switch.adaptive(
+                value: ref.watch(idleScreenProvider),
+                onChanged: (v) => ref.read(idleScreenProvider.notifier).set(v),
+                trackOutlineColor: WidgetStatePropertyAll(
+                  colors.onSurface.withValues(alpha: 0.15),
                 ),
               ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.battery_charging_full_rounded,
-                title: l10n.settingsBackgroundPlayback,
-                subtitle: l10n.settingsBackgroundPlaybackDesc,
-                colors: colors,
-                theme: theme,
-                onTap: () => _requestBatteryExemption(context),
-              ),
-            ],
-          ),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.style_outlined,
+              title: l10n.idleStyleTitle,
+              subtitle: idleStyleName(l10n, ref.watch(idleStyleProvider)),
+              colors: colors,
+              theme: theme,
+              onTap: () => showIdleStylePicker(context),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.linear_scale_rounded,
+              title: l10n.settingsProgressBar,
+              subtitle: themeState.mediaBarStyleLabel(l10n),
+              colors: colors,
+              theme: theme,
+              onTap: () => _showMediaBarStyleDialog(context, ref),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.queue_music_rounded,
+              title: l10n.settingsMiniPlayer,
+              subtitle: themeState.miniPlayerStyleLabel(l10n),
+              colors: colors,
+              theme: theme,
+              onTap: () => _showMiniPlayerStyleDialog(context, ref),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.dock_rounded,
+              title: l10n.settingsNavBar,
+              subtitle: themeState.navBarStyleLabel(l10n),
+              colors: colors,
+              theme: theme,
+              onTap: () => _showNavBarStyleDialog(context, ref),
+            ),
+          ],
+        ),
 
-          // ========================================
-          // BIBLIOTECA
-          // ========================================
-          _SectionHeader(
-            title: l10n.settingsLibrary,
-            theme: theme,
-            colors: colors,
+        // ========================================
+        // LETRAS
+        // ========================================
+      ],
+      _SettingsCategory.lyrics: [
+        _SettingsGroup(
+          colors: colors,
+          children: [
+            _SettingsTile(
+              icon: Icons.brush_rounded,
+              title: l10n.lyricsStyleTitle,
+              subtitle: () {
+                final s = ref.watch(lyricsStyleProvider);
+                return '${lyricsMotionLabel(l10n, s.motion)} · ${lyricsEffectLabel(l10n, s.effect)}';
+              }(),
+              colors: colors,
+              theme: theme,
+              onTap: () => showLyricsStyleSheet(context),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.save_alt_rounded,
+              title: l10n.settingsLyricsBackup,
+              subtitle: l10n.settingsLyricsBackupDesc(lyricsCount),
+              colors: colors,
+              theme: theme,
+              onTap: () => _showBackupSheet(context),
+            ),
+          ],
+        ),
+
+        // ========================================
+        // SOM E EQUALIZADOR
+        // ========================================
+      ],
+      _SettingsCategory.sound: [
+        TutorialAnchor(
+          id: TutorialAnchors.settingsEqualizer,
+          child: _EqualizerCard(
+            enabled: audioState.eqEnabled,
+            preset: audioState.currentPreset.name,
+            onOpen: () => Navigator.push(
+              context,
+              AppPageRoute(page: const EqualizerPage()),
+            ),
           ),
-          _SettingsGroup(
-            colors: colors,
-            children: [
-              _SettingsTile(
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _SettingsGroup(
+          colors: colors,
+          children: [
+            _SettingsTile(
+              icon: Icons.volume_up_outlined,
+              title: l10n.settingsVolumeNormalization,
+              subtitle: l10n.settingsVolumeNormalizationDesc,
+              colors: colors,
+              theme: theme,
+              trailing: Switch.adaptive(
+                value: audioState.volumeNormalization,
+                onChanged: (_) => ref
+                    .read(audioSettingsProvider.notifier)
+                    .toggleVolumeNormalization(),
+                trackOutlineColor: WidgetStatePropertyAll(
+                  colors.onSurface.withValues(alpha: 0.15),
+                ),
+              ),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.swap_horiz_rounded,
+              title: l10n.settingsCrossfade,
+              subtitle: audioState.crossfadeLabel,
+              colors: colors,
+              theme: theme,
+              onTap: () => _showCrossfadeDialog(context, ref),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.graphic_eq_rounded,
+              title: l10n.settingsGapless,
+              subtitle: l10n.settingsGaplessDesc,
+              colors: colors,
+              theme: theme,
+              trailing: Switch.adaptive(
+                value: audioState.gaplessPlayback,
+                onChanged: (_) =>
+                    ref.read(audioSettingsProvider.notifier).toggleGapless(),
+                trackOutlineColor: WidgetStatePropertyAll(
+                  colors.onSurface.withValues(alpha: 0.15),
+                ),
+              ),
+            ),
+          ],
+        ),
+
+        // ========================================
+        // REPRODUÇÃO
+        // ========================================
+      ],
+      _SettingsCategory.playback: [
+        _SettingsGroup(
+          colors: colors,
+          children: [
+            _SettingsTile(
+              icon: Icons.speed_rounded,
+              title: l10n.settingsPlaybackSpeed,
+              subtitle: audioState.speedLabel,
+              colors: colors,
+              theme: theme,
+              onTap: () => _showSpeedDialog(context, ref),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.timer_outlined,
+              title: l10n.settingsSleepTimer,
+              subtitle: audioState.sleepTimerLabel,
+              colors: colors,
+              theme: theme,
+              onTap: () => _showSleepTimerDialog(context, ref),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.battery_charging_full_rounded,
+              title: l10n.settingsBackgroundPlayback,
+              subtitle: l10n.settingsBackgroundPlaybackDesc,
+              colors: colors,
+              theme: theme,
+              onTap: () => _requestBatteryExemption(context),
+            ),
+          ],
+        ),
+
+        // ========================================
+        // BIBLIOTECA
+        // ========================================
+      ],
+      _SettingsCategory.library: [
+        _SettingsGroup(
+          colors: colors,
+          children: [
+            TutorialAnchor(
+              id: 'settings.musicFolders',
+              child: _SettingsTile(
                 icon: Icons.folder_outlined,
                 title: l10n.settingsMusicFolders,
                 subtitle: libState.foldersLabel,
@@ -400,161 +557,194 @@ class SettingsPage extends ConsumerWidget {
                 theme: theme,
                 onTap: () => context.push('/folders'),
               ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.refresh_rounded,
-                title: l10n.settingsRescan,
-                subtitle: libState.isLoading
-                    ? l10n.settingsRescanScanning
-                    : l10n.settingsRescanCount(libState.songs.length),
-                colors: colors,
-                theme: theme,
-                onTap: libState.isLoading
-                    ? null
-                    : () {
-                        ref.read(libraryProvider.notifier).rescan();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(l10n.settingsRescanRunning),
-                            duration: const Duration(seconds: 2),
-                          ),
-                        );
-                      },
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.copy_all_rounded,
-                title: l10n.settingsDuplicates,
-                subtitle: l10n.settingsDuplicatesDesc,
-                colors: colors,
-                theme: theme,
-                onTap: () => Navigator.push(
-                  context,
-                  AppPageRoute(page: const DuplicatesPage()),
-                ),
-              ),
-              if (Platform.isAndroid) ...[
-                _divider(colors),
-                _DefaultPlayerTile(colors: colors, theme: theme),
-              ],
-            ],
-          ),
-
-          // ========================================
-          // SOBRE
-          // ========================================
-          _SectionHeader(
-            title: l10n.settingsAbout,
-            theme: theme,
-            colors: colors,
-          ),
-          _SettingsGroup(
-            colors: colors,
-            children: [
-              _SettingsTile(
-                icon: Icons.info_outline_rounded,
-                title: l10n.settingsAboutApp(AppConstants.appName),
-                subtitle: 'v${AppConstants.appVersion}',
-                colors: colors,
-                theme: theme,
-                onTap: () => Navigator.of(
-                  context,
-                ).push(AppPageRoute(page: const AboutPage())),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.person_outline_rounded,
-                title: l10n.settingsDeveloper,
-                subtitle: l10n.settingsDeveloperDesc,
-                colors: colors,
-                theme: theme,
-                onTap: () => Navigator.of(
-                  context,
-                ).push(AppPageRoute(page: const DeveloperPage())),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.star_outline_rounded,
-                title: l10n.settingsRate,
-                subtitle: l10n.settingsRateDesc,
-                colors: colors,
-                theme: theme,
-                onTap: () async {
-                  if (!await StoreService.openListing() && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(l10n.aboutRateFailed)),
-                    );
-                  }
-                },
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.cloud_sync_outlined,
-                title: l10n.settingsBackup,
-                subtitle: l10n.settingsBackupDesc,
-                colors: colors,
-                theme: theme,
-                onTap: () => _showBackupSheet(context),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.bug_report_outlined,
-                title: l10n.settingsDiagnostics,
-                subtitle: l10n.settingsDiagnosticsDesc,
-                colors: colors,
-                theme: theme,
-                onTap: () => _showDiagnosticsSheet(context),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.privacy_tip_outlined,
-                title: l10n.settingsPrivacyPolicy,
-                subtitle: l10n.settingsPrivacyPolicyDesc,
-                colors: colors,
-                theme: theme,
-                onTap: () => _openPrivacyPolicy(context),
-              ),
-              _divider(colors),
-              _SettingsTile(
-                icon: Icons.description_outlined,
-                title: l10n.settingsLicenses,
-                subtitle: l10n.settingsLicensesDesc,
-                colors: colors,
-                theme: theme,
-                onTap: () => showLicensePage(
-                  context: context,
-                  applicationName: AppConstants.appName,
-                  applicationVersion: AppConstants.appVersion,
-                ),
-              ),
-            ],
-          ),
-
-          // Footer
-          const SizedBox(height: AppSpacing.xl),
-          Center(
-            child: Column(
-              children: [
-                Text(
-                  AppConstants.appName,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.fadedText(0.25),
-                    letterSpacing: 2,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  'v${AppConstants.appVersion}',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.onSurface.withValues(alpha: 0.15),
-                  ),
-                ),
-              ],
             ),
-          ),
-        ],
-      ),
-    );
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.refresh_rounded,
+              title: l10n.settingsRescan,
+              subtitle: libState.isLoading
+                  ? l10n.settingsRescanScanning
+                  : l10n.settingsRescanCount(libState.songs.length),
+              colors: colors,
+              theme: theme,
+              onTap: libState.isLoading
+                  ? null
+                  : () {
+                      ref.read(libraryProvider.notifier).rescan();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(l10n.settingsRescanRunning),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.copy_all_rounded,
+              title: l10n.settingsDuplicates,
+              subtitle: l10n.settingsDuplicatesDesc,
+              colors: colors,
+              theme: theme,
+              onTap: () => Navigator.push(
+                context,
+                AppPageRoute(page: const DuplicatesPage()),
+              ),
+            ),
+          ],
+        ),
+
+        // ========================================
+        // GERAL
+        // ========================================
+      ],
+      _SettingsCategory.general: [
+        _SettingsGroup(
+          colors: colors,
+          children: [
+            _SettingsTile(
+              icon: Icons.language_rounded,
+              title: l10n.settingsLanguage,
+              subtitle: switch (themeState.languageCode) {
+                'en' => l10n.settingsLanguageEnglish,
+                'pt' => l10n.settingsLanguagePortuguese,
+                _ => l10n.settingsLanguageSystem,
+              },
+              colors: colors,
+              theme: theme,
+              onTap: () => _showLanguageDialog(context, ref),
+            ),
+            if (Platform.isAndroid) ...[
+              _divider(colors),
+              _DefaultPlayerTile(colors: colors, theme: theme),
+            ],
+          ],
+        ),
+
+        // ========================================
+        // DADOS E BACKUP
+        // ========================================
+      ],
+      _SettingsCategory.data: [
+        _SettingsGroup(
+          colors: colors,
+          children: [
+            _SettingsTile(
+              icon: Icons.cloud_sync_outlined,
+              title: l10n.settingsBackup,
+              subtitle: l10n.settingsBackupDesc,
+              colors: colors,
+              theme: theme,
+              onTap: () => _showBackupSheet(context),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.bug_report_outlined,
+              title: l10n.settingsDiagnostics,
+              subtitle: l10n.settingsDiagnosticsDesc,
+              colors: colors,
+              theme: theme,
+              onTap: () => _showDiagnosticsSheet(context),
+            ),
+          ],
+        ),
+
+        // ========================================
+        // AJUDA
+        // ========================================
+      ],
+      _SettingsCategory.help: [
+        _SettingsGroup(
+          colors: colors,
+          children: [
+            _SettingsTile(
+              icon: Icons.school_outlined,
+              title: l10n.settingsTutorials,
+              subtitle: l10n.settingsTutorialsDesc(
+                TutorialProgress.seenCount(),
+                TutorialModule.values.length,
+              ),
+              colors: colors,
+              theme: theme,
+              onTap: () => Navigator.of(
+                context,
+              ).push(AppPageRoute(page: const TutorialsPage())),
+            ),
+          ],
+        ),
+
+        // ========================================
+        // SOBRE E PRIVACIDADE
+        // ========================================
+      ],
+      _SettingsCategory.about: [
+        _SettingsGroup(
+          colors: colors,
+          children: [
+            _SettingsTile(
+              icon: Icons.info_outline_rounded,
+              title: l10n.settingsAboutApp(AppConstants.appName),
+              subtitle: 'v${AppConstants.appVersion}',
+              colors: colors,
+              theme: theme,
+              onTap: () => Navigator.of(
+                context,
+              ).push(AppPageRoute(page: const AboutPage())),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.person_outline_rounded,
+              title: l10n.settingsDeveloper,
+              subtitle: l10n.settingsDeveloperDesc,
+              colors: colors,
+              theme: theme,
+              onTap: () => Navigator.of(
+                context,
+              ).push(AppPageRoute(page: const DeveloperPage())),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.star_outline_rounded,
+              title: l10n.settingsRate,
+              subtitle: l10n.settingsRateDesc,
+              colors: colors,
+              theme: theme,
+              onTap: () async {
+                if (!await StoreService.openListing() && context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(l10n.aboutRateFailed)));
+                }
+              },
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.privacy_tip_outlined,
+              title: l10n.settingsPrivacyPolicy,
+              subtitle: l10n.settingsPrivacyPolicyDesc,
+              colors: colors,
+              theme: theme,
+              onTap: () => _openPrivacyPolicy(context),
+            ),
+            _divider(colors),
+            _SettingsTile(
+              icon: Icons.description_outlined,
+              title: l10n.settingsLicenses,
+              subtitle: l10n.settingsLicensesDesc,
+              colors: colors,
+              theme: theme,
+              onTap: () => showLicensePage(
+                context: context,
+                applicationName: AppConstants.appName,
+                applicationVersion: AppConstants.appVersion,
+              ),
+            ),
+          ],
+        ),
+      ],
+    };
+
+    return _buildPage(context, ref, groups);
   }
 
   // ============================================================
@@ -1028,6 +1218,52 @@ class SettingsPage extends ConsumerWidget {
                     ctx.pop();
                   },
                 ),
+                for (final (style, title, desc, icon, preview) in [
+                  (
+                    NowPlayingColorStyle.solid,
+                    l10n.npColorStyleSolid,
+                    l10n.npColorOptionSolidDesc,
+                    Icons.format_color_fill_rounded,
+                    const [Color(0xFFD81B60), Color(0xFFD81B60)],
+                  ),
+                  (
+                    NowPlayingColorStyle.poster,
+                    l10n.npColorStylePoster,
+                    l10n.npColorOptionPosterDesc,
+                    Icons.view_agenda_rounded,
+                    const [
+                      Color(0xFF1E6FD9),
+                      Color(0xFF1E6FD9),
+                      Color(0xFF0D0D0D),
+                      Color(0xFF0D0D0D),
+                    ],
+                  ),
+                  (
+                    NowPlayingColorStyle.eclipse,
+                    l10n.npColorStyleEclipse,
+                    l10n.npColorOptionEclipseDesc,
+                    Icons.article_outlined,
+                    const [Color(0xFFF1ECE2), Color(0xFFF1ECE2)],
+                  ),
+                ]) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  _ColorStyleOption(
+                    title: title,
+                    description: desc,
+                    icon: icon,
+                    isSelected: current == style,
+                    colors: colors,
+                    theme: theme,
+                    previewColors: preview,
+                    isLinear: true,
+                    onTap: () {
+                      ref
+                          .read(themeProvider.notifier)
+                          .setNowPlayingColorStyle(style);
+                      ctx.pop();
+                    },
+                  ),
+                ],
               ],
             ),
           ),

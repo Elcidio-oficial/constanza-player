@@ -348,34 +348,107 @@ class _SharpArtworkBg extends ConsumerWidget {
 }
 
 // ── Blurred artwork background ──
-class _BlurredArtworkBg extends ConsumerWidget {
+/// Capa desfocada de fundo.
+///
+/// O desfoque é feito UMA vez por capa, numa imagem pequena (96 px), e depois
+/// apenas esticada. Antes era um ImageFiltered de ecrã inteiro com sigma 38,
+/// refeito a cada frame em que algo por cima mexia (letra cantada, fundo
+/// animado) — a maior fonte de travamentos nas Letras.
+class _BlurredArtworkBg extends ConsumerStatefulWidget {
   const _BlurredArtworkBg({required this.songId, this.opacity = 0.4});
   final int songId;
   final double opacity;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_BlurredArtworkBg> createState() => _BlurredArtworkBgState();
+}
+
+class _BlurredArtworkBgState extends ConsumerState<_BlurredArtworkBg> {
+  static const _side = 96;
+
+  Uint8List? _source;
+  ui.Image? _image;
+  late AlwaysStoppedAnimation<double> _opacity = AlwaysStoppedAnimation(
+    widget.opacity,
+  );
+
+  @override
+  void didUpdateWidget(_BlurredArtworkBg old) {
+    super.didUpdateWidget(old);
+    if (old.opacity != widget.opacity) {
+      _opacity = AlwaysStoppedAnimation(widget.opacity);
+    }
+  }
+
+  Future<void> _render(Uint8List data) async {
+    try {
+      final codec = await ui.instantiateImageCodec(data, targetWidth: _side);
+      final frame = await codec.getNextFrame();
+      codec.dispose();
+      final src = frame.image;
+      // Mesma proporção do sigma 38 em ecrã (~10 % da largura).
+      final sigma = src.width * 0.1;
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawImage(
+        src,
+        Offset.zero,
+        Paint()
+          ..imageFilter = ui.ImageFilter.blur(
+            sigmaX: sigma,
+            sigmaY: sigma,
+            tileMode: TileMode.clamp,
+          ),
+      );
+      final picture = recorder.endRecording();
+      final out = await picture.toImage(src.width, src.height);
+      picture.dispose();
+      src.dispose();
+      if (!mounted || !identical(data, _source)) {
+        out.dispose();
+        return;
+      }
+      setState(() {
+        _image?.dispose();
+        _image = out;
+      });
+    } catch (e) {
+      debugPrint('[BlurredArtworkBg] $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final notifier = ref.read(artworkProvider.notifier);
     ref.watch(
       artworkProvider.select((_) {
-        return identityHashCode(notifier.getArtwork(songId, ArtworkType.AUDIO));
+        return identityHashCode(
+          notifier.getArtwork(widget.songId, ArtworkType.AUDIO),
+        );
       }),
     );
-    final data = notifier.getArtwork(songId, ArtworkType.AUDIO);
+    final data = notifier.getArtwork(widget.songId, ArtworkType.AUDIO);
     if (data == null || data.isEmpty) return const SizedBox.shrink();
+    if (!identical(data, _source)) {
+      _source = data;
+      _render(data);
+    }
+    final image = _image;
+    if (image == null) return const SizedBox.shrink();
     return RepaintBoundary(
-      child: Opacity(
-        opacity: opacity,
-        child: ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 38, sigmaY: 38),
-          child: Image.memory(
-            data,
-            fit: BoxFit.cover,
-            width: double.infinity,
-            height: double.infinity,
-            gaplessPlayback: true,
-          ),
-        ),
+      child: RawImage(
+        image: image,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        // Imagem já desfocada: esticar com filtro suave não mostra píxeis.
+        filterQuality: FilterQuality.medium,
+        opacity: _opacity,
       ),
     );
   }

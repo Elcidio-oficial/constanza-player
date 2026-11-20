@@ -26,7 +26,8 @@ class MusicWidgetProvider : BaseWidgetProvider() {
 
         views.setTextViewText(R.id.widget_title, title)
         views.setTextViewText(R.id.widget_artist, artist)
-        views.setImageViewResource(R.id.widget_play_pause, playPauseRes)
+        setPlayPauseClassic(context, views, playPauseRes, artwork)
+        styleControls(context, views, isPlaying, true, true)
         views.setImageViewResource(R.id.widget_favorite, favoriteDrawable(isFavorite))
         views.setImageViewResource(R.id.widget_repeat, repeatDrawable(repeatMode))
         if (artwork != null) views.setImageViewBitmap(R.id.widget_artwork, artwork)
