@@ -44,7 +44,7 @@ class ReleaseNotes {
 /// programa). Ao mudar a versão no pubspec, atualize [currentReleaseNotes];
 /// `test/release_notes_test.dart` falha se ficarem desalinhadas.
 final currentReleaseNotes = ReleaseNotes(
-  version: '1.8.1',
+  version: '1.8.2',
   date: DateTime(2026, 11, 5),
   highlights: const [
     ReleaseNoteItem(
