@@ -45,8 +45,9 @@ object FloatingLyricsManager {
     private const val K_Y = "y"
     private const val K_MIN = "minimized"
     private const val K_W = "width"
+    private const val K_H = "height"
     private const val K_SCALE = "text_scale"
-    private val OPACITY_STEPS = floatArrayOf(1f, 0.85f, 0.7f, 0.5f, 0.3f)
+    private const val FIXED_OPACITY = 0.85f
 
     /** Sem toques durante este tempo, o cartão some e fica só a letra. */
     private const val IDLE_MS = 60_000L
@@ -79,7 +80,9 @@ object FloatingLyricsManager {
 
     fun show(ctx: Context, initialOpacity: Float): Boolean {
         if (!FloatingPlayerManager.canDraw(ctx)) return false
-        opacity = initialOpacity.coerceIn(0.3f, 1f)
+        // Opacidade fixa: a transparência é automática (60 s sem toques).
+        // O parâmetro fica por compatibilidade com o canal.
+        opacity = FIXED_OPACITY
         if (isShowing) {
             applyOpacity()
             return true
@@ -146,9 +149,9 @@ object FloatingLyricsManager {
         clearRefs()
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun setOpacity(value: Float) {
-        opacity = value.coerceIn(0.3f, 1f)
-        applyOpacity()
+        // Já não é regulável (ver [show]).
     }
 
     fun update(cur: String, next: String, curTr: String?, nextTr: String?, title: String) {
@@ -177,10 +180,12 @@ object FloatingLyricsManager {
         val pad = dp(ctx, 14)
         val savedW = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(K_W, 0)
         val width = if (savedW > 0) clampWidth(ctx, savedW) else maxWidth(ctx)
+        val savedH = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(K_H, 0)
+        val height = if (savedH > 0) clampHeight(ctx, savedH) else ViewGroup.LayoutParams.WRAP_CONTENT
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, dp(ctx, 6), pad, 0)
-            layoutParams = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = FrameLayout.LayoutParams(width, height)
             background = GradientDrawable().apply { cornerRadius = dp(ctx, 22).toFloat() }
         }
 
@@ -196,7 +201,6 @@ object FloatingLyricsManager {
         header.addView(titleView)
         header.addView(iconButton(ctx, "A−", "Letra mais pequena", 14f) { stepScale(ctx, -0.1f) })
         header.addView(iconButton(ctx, "A+", "Letra maior", 14f) { stepScale(ctx, 0.1f) })
-        header.addView(iconButton(ctx, "◐", "Transparência") { cycleOpacity(ctx) })
         header.addView(iconButton(ctx, "–", "Minimizar") { setMinimized(ctx, true) })
         header.addView(iconButton(ctx, "×", "Fechar") {
             hide()
@@ -207,7 +211,7 @@ object FloatingLyricsManager {
 
         curView = text(ctx, 21f, 1f).apply {
             typeface = Typeface.DEFAULT_BOLD
-            maxLines = 3
+            maxLines = 6
             ellipsize = TextUtils.TruncateAt.END
         }
         curTrView = text(ctx, 15f, 0.85f).apply {
@@ -225,10 +229,19 @@ object FloatingLyricsManager {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        card.addView(curView)
-        card.addView(curTrView)
-        card.addView(nextView)
-        card.addView(nextTrView)
+        // Bloco da letra com peso 1: com altura fixa ocupa o espaço entre o
+        // topo e a pega (centrado); com altura automática segue o texto.
+        val lyricsBlock = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(curView)
+            addView(curTrView)
+            addView(nextView)
+            addView(nextTrView)
+        }
+        card.addView(lyricsBlock, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
+        ))
 
         // Pega de redimensionar no canto inferior direito.
         val grip = TextView(ctx).apply {
@@ -261,31 +274,45 @@ object FloatingLyricsManager {
     private fun clampWidth(ctx: Context, w: Int) =
         w.coerceIn(minOf(dp(ctx, 260), maxWidth(ctx)), maxWidth(ctx))
 
-    /** Arrastar a pega muda a largura do cartão (a altura segue o texto). */
+    private fun clampHeight(ctx: Context, h: Int) =
+        h.coerceIn(dp(ctx, 120), (ctx.resources.displayMetrics.heightPixels * 0.7f).toInt())
+
+    /** Arrastar a pega muda a largura e a altura do cartão. */
     @SuppressLint("ClickableViewAccessibility")
     private fun wireResize(ctx: Context, grip: View, card: View) {
         var downX = 0f
+        var downY = 0f
         var startW = 0
+        var startH = 0
         grip.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     wake()
                     downX = ev.rawX
+                    downY = ev.rawY
                     startW = card.width
+                    startH = card.height
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val params = lp
-                    // Não deixa o cartão passar da borda direita.
-                    val room = ctx.resources.displayMetrics.widthPixels - (params?.x ?: 0)
-                    val w = clampWidth(ctx, startW + (ev.rawX - downX).toInt()).coerceAtMost(room)
-                    card.layoutParams = card.layoutParams.apply { width = w }
+                    val dm = ctx.resources.displayMetrics
+                    // Não deixa o cartão passar da borda direita nem da de baixo.
+                    val roomW = dm.widthPixels - (params?.x ?: 0)
+                    val roomH = dm.heightPixels - (params?.y ?: 0)
+                    val w = clampWidth(ctx, startW + (ev.rawX - downX).toInt()).coerceAtMost(roomW)
+                    val h = clampHeight(ctx, startH + (ev.rawY - downY).toInt()).coerceAtMost(roomH)
+                    card.layoutParams = card.layoutParams.apply {
+                        width = w
+                        height = h
+                    }
                     try { wm?.updateViewLayout(root, params) } catch (_: Exception) {}
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                        .putInt(K_W, card.layoutParams.width).apply()
+                        .putInt(K_W, card.layoutParams.width)
+                        .putInt(K_H, card.layoutParams.height).apply()
                     wake()
                     true
                 }
@@ -397,13 +424,6 @@ object FloatingLyricsManager {
         (bubble?.background as? GradientDrawable)?.setColor(
             Color.argb((opacity * 230).toInt().coerceIn(60, 255), 12, 12, 16)
         )
-    }
-
-    private fun cycleOpacity(ctx: Context) {
-        val i = OPACITY_STEPS.indexOfFirst { abs(it - opacity) < 0.05f }
-        opacity = OPACITY_STEPS[(i + 1) % OPACITY_STEPS.size]
-        applyOpacity()
-        notifyDart("onOpacity", opacity.toDouble())
     }
 
     private fun setMinimized(ctx: Context, value: Boolean) {

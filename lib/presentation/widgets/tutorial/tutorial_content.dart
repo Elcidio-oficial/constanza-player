@@ -45,23 +45,36 @@ bool _pt(BuildContext context) =>
   String skip,
   String done,
   String skipStep,
+  String skipTitle,
+  String skipBody,
+  String skipConfirm,
+  String cancel,
   String Function(int, int) counter,
 })
 tutorialUiStrings(BuildContext context) => _pt(context)
     ? (
         next: 'Seguinte',
         back: 'Anterior',
-        skip: 'Sair',
+        skip: 'Saltar tutorial',
         done: 'Terminar',
         skipStep: 'Continuar',
+        skipTitle: 'Saltar o tutorial?',
+        skipBody:
+            'Pode revê-lo quando quiser em Configurações → Tutoriais guiados.',
+        skipConfirm: 'Saltar',
+        cancel: 'Continuar tutorial',
         counter: (i, n) => '$i/$n',
       )
     : (
         next: 'Next',
         back: 'Back',
-        skip: 'Exit',
+        skip: 'Skip tutorial',
         done: 'Finish',
         skipStep: 'Continue',
+        skipTitle: 'Skip the tutorial?',
+        skipBody: 'You can replay it any time in Settings → Tutorials.',
+        skipConfirm: 'Skip',
+        cancel: 'Keep going',
         counter: (i, n) => '$i/$n',
       );
 

@@ -44,19 +44,20 @@ class ReleaseNotes {
 /// programa). Ao mudar a versão no pubspec, atualize [currentReleaseNotes];
 /// `test/release_notes_test.dart` falha se ficarem desalinhadas.
 final currentReleaseNotes = ReleaseNotes(
-  version: '1.9.1',
+  version: '1.9.2',
   date: DateTime(2026, 11, 24),
   highlights: const [
     ReleaseNoteItem(
       icon: Icons.picture_in_picture_alt_rounded,
       titlePt: 'Letra flutuante à sua medida',
       bodyPt:
-          'Redimensione pelo canto, aumente ou diminua a letra com A−/A+. '
-          'Após 60 segundos sem toques fica transparente e mostra só a letra.',
+          'Redimensione pelo canto na largura e na altura, e ajuste a letra '
+          'com A−/A+. Após 60 segundos sem toques fica transparente.',
       titleEn: 'Floating lyrics your way',
       bodyEn:
-          'Resize from the corner and change the text size with A−/A+. After '
-          '60 seconds without touches it turns transparent, lyrics only.',
+          'Resize from the corner in width and height, and change the text '
+          'size with A−/A+. After 60 seconds without touches it turns '
+          'transparent.',
     ),
     ReleaseNoteItem(
       icon: Icons.unfold_less_rounded,
@@ -71,10 +72,12 @@ final currentReleaseNotes = ReleaseNotes(
     ),
   ],
   fixesPt: const [
-    'Menu da letra: os títulos voltam a ser visíveis nos fundos em gradiente.',
+    'Os tutoriais guiados podem ser saltados a qualquer momento.',
+    'O menu da letra segue o tema da app (claro no modo Claro).',
   ],
   fixesEn: const [
-    'Lyrics menu: titles are visible again on gradient backgrounds.',
+    'Guided tutorials can be skipped at any time.',
+    'The lyrics menu follows the app theme (light in Light mode).',
   ],
 );
 

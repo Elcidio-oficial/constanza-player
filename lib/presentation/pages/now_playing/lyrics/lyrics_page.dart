@@ -535,12 +535,8 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
 
     return Theme(
       data: theme,
-      // Contexto abaixo do Theme: menus e diálogos abertos com ele herdam o
-      // tema escuro dos fundos em gradiente (senão os títulos saíam escuros
-      // sobre o painel escuro).
       child: Builder(
-        builder: (themedCtx) {
-          _themedCtx = themedCtx;
+        builder: (_) {
           return BackgroundWrapper(
             child: Stack(
               children: [
@@ -639,13 +635,11 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
     );
   }
 
-  BuildContext? _themedCtx;
-
-  /// Contexto com o tema da página (ver o Builder em [build]).
-  BuildContext get _ctx {
-    final c = _themedCtx;
-    return c != null && c.mounted ? c : context;
-  }
+  /// Contexto dos menus e diálogos: o da State, ACIMA do Theme da página.
+  /// Assim seguem o tema da app (claro no modo Claro) em vez do esquema
+  /// escuro forçado pelos fundos em gradiente — e as cores usadas no painel
+  /// saem desse mesmo tema, sem misturar texto claro/escuro.
+  BuildContext get _ctx => context;
 
   List<Widget> _buildActions(LyricsState lyrics, ColorScheme colors) {
     final l10n = AppLocalizations.of(context);
@@ -706,8 +700,9 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
 
   // ── Menu ⋮ ──
 
-  void _showMenu(BuildContext context, ColorScheme colors, LyricsState lyrics) {
+  void _showMenu(BuildContext context, ColorScheme _, LyricsState lyrics) {
     final theme = Theme.of(_ctx);
+    final colors = theme.colorScheme;
     showModalBottomSheet(
       context: _ctx,
       backgroundColor: colors.surfaceContainer,
@@ -1084,7 +1079,8 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
         : ''}$local s';
   }
 
-  void _showSyncAdjust(BuildContext context, ColorScheme colors) {
+  void _showSyncAdjust(BuildContext context, ColorScheme _) {
+    final colors = Theme.of(_ctx).colorScheme;
     final theme = Theme.of(context);
     showModalBottomSheet(
       context: _ctx,

@@ -173,11 +173,16 @@ void main() {
     await _frames(tester, 8);
     expect(find.text('Toca'), findsOneWidget);
     expect(find.text('Depois'), findsNothing);
-    await tester.tap(find.text('Exit'));
+    // Saltar pede confirmação antes de sair.
+    await tester.tap(find.text('Skip tutorial'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Skip the tutorial?'), findsOneWidget);
+    await tester.tap(find.text('Skip'));
     await tester.pump(const Duration(milliseconds: 300));
+    expect(tutorialRunning, isFalse);
   });
 
-  testWidgets('obrigatório: sem Sair, nada fora do cartão responde e '
+  testWidgets('obrigatório: com Saltar, nada fora do cartão responde e '
       'um alvo que nunca aparece dá "Continuar"', (tester) async {
     _phone(tester);
     final taps = <String>[];
@@ -199,7 +204,8 @@ void main() {
       fallbackAfter: const Duration(seconds: 1),
     );
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Exit'), findsNothing);
+    // Mesmo obrigatório, dá para saltar (com confirmação).
+    expect(find.text('Skip tutorial'), findsOneWidget);
     expect(find.text('Back'), findsNothing);
 
     // Passo informativo: os botões da app por baixo ficam bloqueados.
@@ -211,7 +217,7 @@ void main() {
     await tester.tap(find.text('Next'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Alvo inexistente'), findsOneWidget);
-    // À espera do alvo: continua tudo bloqueado e sem botões.
+    // À espera do alvo: continua tudo bloqueado, só com Saltar.
     expect(find.text('Continue'), findsNothing);
     await tester.tap(find.byKey(const Key('go')), warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 200));

@@ -678,6 +678,7 @@ class _TourLayerState extends State<_TourLayer>
             if (!step.free) _Pulse(rect: target, animation: _pulse),
           ],
           _placeCard(context, target, size, media.padding),
+          if (_asking) _skipPrompt(context),
         ],
       ),
     );
@@ -759,6 +760,66 @@ class _TourLayerState extends State<_TourLayer>
           );
   }
 
+  bool _asking = false;
+
+  /// "Saltar tutorial": pede confirmação num cartão por cima do percurso.
+  /// (Um diálogo normal ficaria por baixo da camada do tutorial.)
+  void _confirmSkip(BuildContext context) {
+    HapticFeedback.selectionClick();
+    setState(() => _asking = true);
+  }
+
+  Widget _skipPrompt(BuildContext context) {
+    final theme = Theme.of(context);
+    final strings = tutorialUiStrings(context);
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Colors.black54,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: Material(
+                color: theme.colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(24),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 16, 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        strings.skipTitle,
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(strings.skipBody),
+                      const SizedBox(height: 8),
+                      OverflowBar(
+                        alignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: () => setState(() => _asking = false),
+                            child: Text(strings.cancel),
+                          ),
+                          FilledButton(
+                            onPressed: widget.onFinish,
+                            child: Text(strings.skipConfirm),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _card(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -773,8 +834,13 @@ class _TourLayerState extends State<_TourLayer>
     final showContinue = waitsForTap && _stuck;
 
     final buttons = <Widget>[
-      if (!widget.mandatory && !last)
-        TextButton(onPressed: widget.onFinish, child: Text(strings.skip))
+      // Saltar existe sempre (também nos "Primeiros passos"), com
+      // confirmação para não sair por engano.
+      if (!last)
+        TextButton(
+          onPressed: () => _confirmSkip(context),
+          child: Text(strings.skip),
+        )
       else
         const SizedBox.shrink(),
       Wrap(
@@ -883,14 +949,13 @@ class _TourLayerState extends State<_TourLayer>
                     ),
                   ),
                 SizedBox(height: waitsForTap && !showContinue ? 10 : 4),
-                if (!waitsForTap || showContinue || !widget.mandatory)
-                  // Em ecrãs estreitos os botões passam para baixo uns dos
-                  // outros em vez de transbordar.
-                  OverflowBar(
-                    alignment: MainAxisAlignment.spaceBetween,
-                    overflowAlignment: OverflowBarAlignment.end,
-                    children: buttons,
-                  ),
+                // Em ecrãs estreitos os botões passam para baixo uns dos
+                // outros em vez de transbordar.
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  children: buttons,
+                ),
               ],
             ),
           ),
