@@ -18,6 +18,9 @@ enum ControlStyle {
   ring,
   pixel,
   sketch,
+
+  /// Só os glifos, sem fundo: play grande e setas duplas nos lados.
+  glyph,
 }
 
 enum ControlGlyph { play, pause, previous, next }
@@ -90,6 +93,8 @@ class ControlPainter extends CustomPainter {
         _pixel(canvas, s);
       case ControlStyle.sketch:
         _sketch(canvas, s);
+      case ControlStyle.glyph:
+        _glyph(canvas, s);
     }
     canvas.restore();
   }
@@ -431,6 +436,39 @@ class ControlPainter extends CustomPainter {
       _fillGlyph(cv, c, s * 0.26, colors.onAccent);
     } else {
       _fillGlyph(cv, c, s * 0.26, colors.ink);
+    }
+  }
+
+  /// "Ícones": sem fundo nenhum. Play/pausa grande e cheio; anterior e
+  /// seguinte como duas setas encostadas (◀◀ ▶▶), como num leitor de letras.
+  void _glyph(Canvas cv, double s) {
+    final c = Offset(s / 2, s / 2);
+    if (_main) {
+      _fillGlyph(cv, c, s * 0.5, colors.ink);
+      return;
+    }
+    final g = s * 0.36;
+    final dir = glyph == ControlGlyph.next ? 1.0 : -1.0;
+    final fill = Paint()
+      ..color = colors.ink
+      ..isAntiAlias = true;
+    final round = Paint()
+      ..color = colors.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = g * 0.1
+      ..strokeJoin = StrokeJoin.round;
+    // Duas setas que se tocam no centro, a apontar na direção do salto.
+    for (final k in [-1.0, 1.0]) {
+      final tipX = c.dx + dir * (k > 0 ? g * 0.5 : 0);
+      final baseX = tipX - dir * g * 0.5;
+      final p = Path()
+        ..moveTo(baseX, c.dy - g * 0.42)
+        ..lineTo(tipX, c.dy)
+        ..lineTo(baseX, c.dy + g * 0.42)
+        ..close();
+      cv
+        ..drawPath(p, fill)
+        ..drawPath(p, round);
     }
   }
 

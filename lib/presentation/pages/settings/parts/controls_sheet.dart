@@ -11,6 +11,7 @@ String controlStyleName(AppLocalizations l10n, ControlStyle s) => switch (s) {
   ControlStyle.ring => l10n.controlStyleRing,
   ControlStyle.pixel => l10n.controlStylePixel,
   ControlStyle.sketch => l10n.controlStyleSketch,
+  ControlStyle.glyph => l10n.controlStyleGlyph,
 };
 
 /// Escolha do estilo dos botões: cada opção mostra os três botões reais.

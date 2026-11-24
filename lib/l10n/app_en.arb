@@ -999,6 +999,7 @@
   "controlStyleRing": "Dial",
   "controlStylePixel": "Leaf",
   "controlStyleSketch": "Dial",
+  "controlStyleGlyph": "Icons only",
   "controlPrevious": "Previous",
   "controlPlayPause": "Play or pause",
   "controlNext": "Next",

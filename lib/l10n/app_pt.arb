@@ -999,6 +999,7 @@
   "controlStyleRing": "Mostrador",
   "controlStylePixel": "Folha",
   "controlStyleSketch": "Mostrador",
+  "controlStyleGlyph": "Só ícones",
   "controlPrevious": "Anterior",
   "controlPlayPause": "Reproduzir ou pausar",
   "controlNext": "Seguinte",

@@ -1,4 +1,4 @@
-// Folha com os 10 estilos de controlos (build/screens/controlos_*.png) e
+// Folha com os estilos de controlos (build/screens/controlos_*.png) e
 // verificação das imagens geradas para os widgets do ecrã inicial.
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -10,6 +10,24 @@ import 'package:constanza_player/presentation/providers/control_style_provider.d
 import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
 
 void main() {
+  test('ordem dos estilos é estável (guardada por índice)', () {
+    // Preferências, backups e widgets guardam o índice: só se acrescenta
+    // no fim. Se este teste falhar, alguém reordenou ou removeu um estilo.
+    expect(ControlStyle.values.map((s) => s.name).toList(), [
+      'classic',
+      'outline',
+      'solid',
+      'squircle',
+      'capsule',
+      'vinyl',
+      'hifi',
+      'ring',
+      'pixel',
+      'sketch',
+      'glyph',
+    ]);
+  });
+
   test('imagens dos widgets: 4 por estilo, quadradas e não vazias', () async {
     final colors = ControlColors.of(
       const Color(0xFF6750A4),
