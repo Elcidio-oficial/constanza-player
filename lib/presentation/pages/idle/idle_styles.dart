@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:intl/intl.dart';
@@ -73,7 +73,9 @@ class IdleStyleNotifier extends StateNotifier<IdleStyle> {
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     final i = p.getInt(_key) ?? 0;
-    if (mounted) state = IdleStyle.values[i.clamp(0, IdleStyle.values.length - 1)];
+    if (mounted) {
+      state = IdleStyle.values[i.clamp(0, IdleStyle.values.length - 1)];
+    }
   }
 
   Future<void> set(IdleStyle s) async {
@@ -300,11 +302,7 @@ class _Hairline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(
-      color: label,
-      fontSize: 11,
-      fontFeatures: _tabular,
-    );
+    final style = TextStyle(color: label, fontSize: 11, fontFeatures: _tabular);
     return Column(
       children: [
         LayoutBuilder(
@@ -652,8 +650,10 @@ class _Swiss extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Text(d.l10n.idleNowPlayingLabel.toUpperCase(),
-                          style: small(ink)),
+                      Text(
+                        d.l10n.idleNowPlayingLabel.toUpperCase(),
+                        style: small(ink),
+                      ),
                       const Spacer(),
                       Text(
                         d.time,
@@ -776,13 +776,7 @@ class _Clock extends StatelessWidget {
                       ],
                     ),
                   ),
-                  _Controls(
-                    d: d,
-                    accent: d.accent,
-                    main: 46,
-                    side: 38,
-                    gap: 4,
-                  ),
+                  _Controls(d: d, accent: d.accent, main: 46, side: 38, gap: 4),
                 ],
               ),
             ],
@@ -842,7 +836,10 @@ class _Aura extends StatelessWidget {
                     fontFeatures: _tabular,
                   ),
                 ),
-                Text(d.date, style: const TextStyle(color: _muted, fontSize: 14)),
+                Text(
+                  d.date,
+                  style: const TextStyle(color: _muted, fontSize: 14),
+                ),
                 const Spacer(),
                 DecoratedBox(
                   decoration: BoxDecoration(
@@ -959,9 +956,7 @@ class _Gallery extends StatelessWidget {
                 Container(
                   width: art + 12 + art * 0.28,
                   padding: const EdgeInsets.all(12),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFF2EEE6),
-                  ),
+                  decoration: const BoxDecoration(color: Color(0xFFF2EEE6)),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1174,7 +1169,12 @@ class _Split extends StatelessWidget {
                   child: ColoredBox(
                     color: block,
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(18, mq.padding.top + 24, 8, 18),
+                      padding: EdgeInsets.fromLTRB(
+                        18,
+                        mq.padding.top + 24,
+                        8,
+                        18,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1270,12 +1270,14 @@ class _Duotone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hsl = HSLColor.fromColor(d.vibrant);
-    final shadow = hsl.withLightness(0.08).withSaturation(
-      (hsl.saturation * 0.8).clamp(0.0, 0.7),
-    ).toColor();
-    final light = hsl.withLightness(0.68).withSaturation(
-      hsl.saturation < 0.1 ? 0 : hsl.saturation.clamp(0.6, 1),
-    ).toColor();
+    final shadow = hsl
+        .withLightness(0.08)
+        .withSaturation((hsl.saturation * 0.8).clamp(0.0, 0.7))
+        .toColor();
+    final light = hsl
+        .withLightness(0.68)
+        .withSaturation(hsl.saturation < 0.1 ? 0 : hsl.saturation.clamp(0.6, 1))
+        .toColor();
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -1312,7 +1314,10 @@ class _Duotone extends StatelessWidget {
                     fontFeatures: _tabular,
                   ),
                 ),
-                Text(d.date, style: const TextStyle(color: _muted, fontSize: 14)),
+                Text(
+                  d.date,
+                  style: const TextStyle(color: _muted, fontSize: 14),
+                ),
                 const Spacer(),
                 Text(
                   d.title,

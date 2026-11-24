@@ -130,7 +130,9 @@ class _LyricsViewMode extends StatelessWidget {
                 physics: const BouncingScrollPhysics(),
                 // Margem de uma tela: a próxima linha já existe quando chega a vez
                 // dela, e o centrar é suave em vez de aos saltos.
-                cacheExtent: constraints.maxHeight,
+                scrollCacheExtent: ScrollCacheExtent.pixels(
+                  constraints.maxHeight,
+                ),
                 padding: EdgeInsets.only(
                   top: centerPad,
                   bottom: centerPad,

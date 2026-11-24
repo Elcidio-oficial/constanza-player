@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:constanza_player/core/theme/app_backgrounds.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';

@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
 
 /// Módulos com tutorial guiado. O nome do enum é guardado (não renomear).
@@ -98,7 +98,9 @@ tutorialUiStrings(BuildContext context) => _pt(context)
     ),
     TutorialModule.search => (
       title: pt ? 'Pesquisa' : 'Search',
-      subtitle: pt ? 'Por título, artista ou álbum' : 'By title, artist or album',
+      subtitle: pt
+          ? 'Por título, artista ou álbum'
+          : 'By title, artist or album',
       icon: Icons.search_rounded,
     ),
     TutorialModule.nowPlaying => (
@@ -108,12 +110,16 @@ tutorialUiStrings(BuildContext context) => _pt(context)
     ),
     TutorialModule.lyrics => (
       title: pt ? 'Letras' : 'Lyrics',
-      subtitle: pt ? 'Saltar, guardar e acertar o tempo' : 'Jump, save and fix timing',
+      subtitle: pt
+          ? 'Saltar, guardar e acertar o tempo'
+          : 'Jump, save and fix timing',
       icon: Icons.lyrics_rounded,
     ),
     TutorialModule.equalizer => (
       title: pt ? 'Equalizador' : 'Equalizer',
-      subtitle: pt ? 'Predefinições, bandas e efeitos' : 'Presets, bands and effects',
+      subtitle: pt
+          ? 'Predefinições, bandas e efeitos'
+          : 'Presets, bands and effects',
       icon: Icons.equalizer_rounded,
     ),
     TutorialModule.moments => (
@@ -123,12 +129,16 @@ tutorialUiStrings(BuildContext context) => _pt(context)
     ),
     TutorialModule.recap => (
       title: pt ? 'Retrospetiva' : 'Monthly recap',
-      subtitle: pt ? 'O que mais ouviste no mês' : 'What you played most this month',
+      subtitle: pt
+          ? 'O que mais ouviste no mês'
+          : 'What you played most this month',
       icon: Icons.auto_awesome_rounded,
     ),
     TutorialModule.settings => (
       title: pt ? 'Configurações' : 'Settings',
-      subtitle: pt ? 'Pastas, equalizador e backup' : 'Folders, equalizer and backup',
+      subtitle: pt
+          ? 'Pastas, equalizador e backup'
+          : 'Folders, equalizer and backup',
       icon: Icons.settings_rounded,
     ),
   };

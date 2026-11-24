@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Símbolo da marca (nota dentro do "C", com o anel). Preto no tema claro,
 /// branco no escuro — os PNG são transparentes, sem fundo próprio.

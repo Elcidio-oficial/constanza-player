@@ -1,9 +1,10 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:on_audio_query/on_audio_query.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:constanza_player/domain/entities/album.dart';
@@ -28,6 +29,9 @@ class ShareService {
   // Canvas no formato 9:16 (Stories / Reels / Status / Snap).
   static const double _w = 1080;
   static const double _h = 1920;
+
+  /// Largura do PNG exportado (2K): 1440×2560.
+  static const int _ultraW = 1440;
 
   /// Escala de captura: 1 — o poster já é montado em 1080×1920 lógicos.
   static const double _exportScale = 1;
@@ -139,9 +143,12 @@ class ShareService {
     required Artist artist,
     required List<Song> songs,
     ArtworkPalette? palette,
+    String? photoUrl,
   }) async {
     final artId = songs.isNotEmpty ? songs.first.numericId : 0;
-    final art = await _loadArt(artId);
+    // Foto do artista (a mesma do cabeçalho, já em cache); a capa da 1.ª
+    // música só quando não há foto.
+    final art = await _loadUrl(photoUrl) ?? await _loadArt(artId);
     final pal = await _paletteFor(art, artId, palette);
     if (!context.mounted) return;
 
@@ -622,6 +629,22 @@ class ShareService {
 
   // ── Helpers ────────────────────────────────────────────────
 
+  /// Imagem de rede via a cache do CachedNetworkImage (sem novo download
+  /// quando já foi mostrada). Null se falhar ou demorar.
+  static Future<Uint8List?> _loadUrl(String? url) async {
+    if (url == null || url.isEmpty) return null;
+    try {
+      final file = await DefaultCacheManager()
+          .getSingleFile(url)
+          .timeout(const Duration(seconds: 8));
+      final bytes = await file.readAsBytes();
+      return bytes.isEmpty ? null : bytes;
+    } catch (e) {
+      debugPrint('[Share] artist photo failed: $e');
+      return null;
+    }
+  }
+
   /// Carrega artwork em alta resolução para o poster.
   static Future<Uint8List?> _loadArt(int id) async {
     if (id == 0) return null;
@@ -644,7 +667,8 @@ class ShareService {
     try {
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       final desc = await ui.ImageDescriptor.encoded(buffer);
-      const maxSide = 1600;
+      // Maior uso no poster: 1440px (Editorial) na exportação 2K.
+      const maxSide = 2048;
       final big = desc.width > maxSide || desc.height > maxSide;
       final codec = await desc.instantiateCodec(
         targetWidth: big && desc.width >= desc.height ? maxSide : null,
@@ -755,6 +779,138 @@ class _PosterPreviewPageState extends State<_PosterPreviewPage> {
     super.dispose();
   }
 
+  /// Captura "ultra": 1440×2560 (2K, 9:16) renderizado direto nessa
+  /// resolução — sem redução posterior, logo texto e capa ficam nítidos.
+  /// Render em faixas horizontais pequenas: uma textura única grande saía
+  /// com blocos em falta (xadrez) em GPUs móveis. As faixas são lidas em
+  /// RGBA e coladas no CPU; o PNG final é sem perdas.
+  /// Se algo falhar, cai para a captura simples em 1080×1920.
+  static Future<Uint8List?> _captureUltra(
+    RenderRepaintBoundary boundary,
+  ) async {
+    final size = boundary.size;
+    if (size.isEmpty) return null;
+    const outW = ShareService._ultraW;
+    final ratio = outW / size.width;
+    final outH = (size.height * ratio).round();
+    try {
+      // ignore: invalid_use_of_protected_member
+      final layer = boundary.layer! as OffsetLayer;
+      const strips = 5;
+      final stripLogical = size.height / strips;
+      final pixels = Uint8List(outW * outH * 4);
+      var y0 = 0;
+      for (var s = 0; s < strips; s++) {
+        final top = stripLogical * s;
+        final y1 = s == strips - 1
+            ? outH
+            : (stripLogical * (s + 1) * ratio).round();
+        final h = y1 - y0;
+        if (h <= 0) continue;
+        final strip = await _stableStrip(
+          layer,
+          Rect.fromLTWH(0, top, size.width, h / ratio),
+          ratio,
+        );
+        if (strip == null) throw StateError('faixa $s instável');
+        final (src, iw, ih) = strip;
+        final rows = ih < h ? ih : h;
+        final rowBytes = (iw < outW ? iw : outW) * 4;
+        for (var r = 0; r < rows; r++) {
+          pixels.setRange(
+            ((y0 + r) * outW) * 4,
+            ((y0 + r) * outW) * 4 + rowBytes,
+            src,
+            r * iw * 4,
+          );
+        }
+        y0 = y1;
+      }
+      final png = await _encodePng(pixels, outW, outH);
+      if (png != null) return png;
+    } catch (e) {
+      debugPrint('[Share] ultra capture failed, fallback 1080p: $e');
+    }
+    // Recurso: 1080×1920 numa só leitura, também validada.
+    try {
+      // ignore: invalid_use_of_protected_member
+      final layer = boundary.layer! as OffsetLayer;
+      final ratio = ShareService._w / size.width;
+      final full = await _stableStrip(layer, Offset.zero & size, ratio);
+      if (full == null) return null;
+      final (px, w, h) = full;
+      return await _encodePng(px, w, h);
+    } catch (e) {
+      debugPrint('[Share] fallback capture failed: $e');
+      return null;
+    }
+  }
+
+  /// Renderiza [rect] e lê os pixels; em certas GPUs (Impeller) a leitura
+  /// devolve às vezes uma textura antiga/incompleta — faixas repetidas,
+  /// blocos pretos ou xadrez. Por isso cada faixa é lida duas vezes, após
+  /// o fim do frame, e só é aceite quando as duas leituras são idênticas.
+  static Future<(Uint8List, int, int)?> _stableStrip(
+    OffsetLayer layer,
+    Rect rect,
+    double ratio,
+  ) async {
+    Uint8List? prev;
+    for (var attempt = 0; attempt < 6; attempt++) {
+      await WidgetsBinding.instance.endOfFrame;
+      final img = await layer.toImage(rect, pixelRatio: ratio);
+      final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final w = img.width, h = img.height;
+      img.dispose();
+      if (data == null) continue;
+      final cur = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      if (prev != null && _sameBytes(prev, cur)) return (cur, w, h);
+      prev = Uint8List.fromList(cur);
+      // Dá tempo à GPU antes de tentar de novo.
+      await Future<void>.delayed(Duration(milliseconds: 16 + attempt * 30));
+    }
+    return null;
+  }
+
+  static bool _sameBytes(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    if (a.length % 8 == 0 &&
+        a.offsetInBytes % 8 == 0 &&
+        b.offsetInBytes % 8 == 0) {
+      final x = a.buffer.asUint64List(a.offsetInBytes, a.length ~/ 8);
+      final y = b.buffer.asUint64List(b.offsetInBytes, b.length ~/ 8);
+      for (var i = 0; i < x.length; i++) {
+        if (x[i] != y[i]) return false;
+      }
+      return true;
+    }
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static Future<Uint8List?> _encodePng(Uint8List px, int w, int h) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(px);
+    final desc = ui.ImageDescriptor.raw(
+      buffer,
+      width: w,
+      height: h,
+      pixelFormat: ui.PixelFormat.rgba8888,
+    );
+    final codec = await desc.instantiateCodec();
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    desc.dispose();
+    buffer.dispose();
+    final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+    frame.image.dispose();
+    return png?.buffer.asUint8List();
+  }
+
   Future<void> _share() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -765,21 +921,8 @@ class _PosterPreviewPageState extends State<_PosterPreviewPage> {
               as RenderRepaintBoundary?;
       if (boundary != null) {
         // O poster é montado em 1080×1920 lógicos (o FittedBox só reduz na
-        // tela). Desenha a 2× e reduz aqui, com filtro de alta qualidade,
-        // para 1080×1920 exatos: é o tamanho nativo de stories/estados, que
-        // as apps não voltam a redimensionar, e a super-amostragem deixa
-        // texto e capa limpos.
-        // Captura direta a 1080×1920 (pixelRatio = 1080 / largura lógica).
-        // Desenhar a 2× e reduzir dava duas falhas: em GPUs móveis a
-        // textura de 2160×3840 saía com blocos em falta (xadrez), e a
-        // redução com filtro amaciava texto e capa.
-        final size = boundary.size;
-        final image = await boundary.toImage(
-          pixelRatio: size.width > 0 ? ShareService._w / size.width : 1,
-        );
-        final data = await image.toByteData(format: ui.ImageByteFormat.png);
-        image.dispose();
-        png = data?.buffer.asUint8List();
+        // tela) e renderizado diretamente em 2K, por faixas.
+        png = await _captureUltra(boundary);
       }
     } catch (e) {
       debugPrint('[Share] poster capture failed: $e');
@@ -985,16 +1128,13 @@ class _PosterPreviewPageState extends State<_PosterPreviewPage> {
                         ),
                       ),
                       onPressed: _busy ? null : _share,
-                      icon: _busy
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.4,
-                                color: Colors.black,
-                              ),
-                            )
-                          : const Icon(Icons.ios_share_rounded),
+                      // Ícone estático durante a captura: um spinner animado
+                      // força frames contínuos e corrompia a leitura da GPU.
+                      icon: Icon(
+                        _busy
+                            ? Icons.hourglass_top_rounded
+                            : Icons.ios_share_rounded,
+                      ),
                       label: Text(_busy ? 'A preparar…' : 'Partilhar'),
                     ),
                   ),

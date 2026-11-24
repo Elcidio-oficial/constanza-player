@@ -2,7 +2,7 @@ import 'package:constanza_player/domain/entities/lyric_line.dart';
 import 'package:constanza_player/presentation/providers/lyrics_provider.dart';
 import 'package:constanza_player/presentation/widgets/lyrics_fx/lyric_line_fx.dart';
 import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_style.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Duration ms(int v) => Duration(milliseconds: v);

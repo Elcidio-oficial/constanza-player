@@ -1,32 +1,58 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:constanza_player/core/theme/app_spacing.dart';
 import 'package:constanza_player/core/utils/app_page_route.dart';
+import 'package:constanza_player/domain/entities/artist.dart';
 import 'package:constanza_player/domain/entities/song.dart';
 import 'package:constanza_player/presentation/pages/library/artist_detail_page.dart';
 import 'package:constanza_player/presentation/providers/library_provider.dart';
 import 'package:constanza_player/presentation/widgets/artist_links_text.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
-import 'package:go_router/go_router.dart';
 
 class ArtistSelectorBottomSheet extends StatelessWidget {
   const ArtistSelectorBottomSheet({super.key, required this.artistsList});
 
   final List<dynamic> artistsList;
 
+  /// Chamar a partir de uma folha que se vai fechar: lê tudo e guarda o
+  /// navegador ANTES do pop — depois dele o context/ref da folha já não
+  /// existem e a navegação falhava em silêncio ("não faz nada").
+  static void popAndShowOrNavigate(
+    BuildContext sheetContext,
+    WidgetRef ref,
+    Song song,
+  ) {
+    final nav = Navigator.of(sheetContext);
+    final artists = ref.read(libraryProvider).artists;
+    nav.pop();
+    _showOrNavigate(nav.overlay!.context, artists, song);
+  }
+
   static void showOrNavigate(BuildContext context, WidgetRef ref, Song song) {
+    _showOrNavigate(context, ref.read(libraryProvider).artists, song);
+  }
+
+  static void _showOrNavigate(
+    BuildContext context,
+    List<dynamic> allArtists,
+    Song song,
+  ) {
     HapticFeedback.selectionClick();
-    final allArtists = ref.read(libraryProvider).artists;
     final names = ArtistLinksText.splitArtists(song.artist);
-    final found = names
-        .map(
-          (n) => allArtists
-              .where((a) => a.name.toLowerCase() == n.toLowerCase())
-              .firstOrNull,
-        )
-        .nonNulls
-        .toList();
+    // O MediaStore guarda colaborações como UM artista ("Chris Brown, Tank"):
+    // os nomes separados muitas vezes não existem sozinhos na biblioteca e a
+    // lista ficava vazia — o botão "não fazia nada". Sem correspondência,
+    // abre um artista criado a partir do nome; a página filtra as músicas
+    // por nome (incluindo colaborações), por isso mostra tudo dele.
+    final found = <Artist>[
+      for (final n in names)
+        allArtists
+                .whereType<Artist>()
+                .where((a) => a.name.toLowerCase() == n.toLowerCase())
+                .firstOrNull ??
+            Artist(id: 'name:${n.toLowerCase()}', name: n),
+    ];
 
     if (found.length == 1) {
       Navigator.of(
@@ -84,10 +110,10 @@ class ArtistSelectorBottomSheet extends StatelessWidget {
                 title: Text(a.name),
                 onTap: () {
                   HapticFeedback.lightImpact();
-                  context.pop();
-                  Navigator.of(
-                    context,
-                  ).push(AppPageRoute(page: ArtistDetailPage(artist: a)));
+                  // Navegador guardado antes de fechar a folha.
+                  final nav = Navigator.of(context);
+                  nav.pop();
+                  nav.push(AppPageRoute(page: ArtistDetailPage(artist: a)));
                 },
               ),
             const SizedBox(height: AppSpacing.md),

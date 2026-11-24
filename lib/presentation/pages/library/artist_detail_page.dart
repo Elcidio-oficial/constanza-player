@@ -1,6 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:constanza_player/core/theme/color_scheme_x.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:constanza_player/core/theme/app_spacing.dart';
 import 'package:constanza_player/core/utils/background_helper.dart';
@@ -598,6 +598,9 @@ class ArtistDetailPage extends ConsumerWidget {
                       artist: artist,
                       songs: artistSongs,
                       palette: ref.read(artworkPaletteProvider),
+                      photoUrl: ref
+                          .read(artistImageProvider.notifier)
+                          .getImageUrl(artist.name),
                     );
                   },
                 ),

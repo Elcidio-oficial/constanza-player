@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Uma novidade mostrada no ecrã "O que há de novo".
 class ReleaseNoteItem {
@@ -44,8 +44,8 @@ class ReleaseNotes {
 /// programa). Ao mudar a versão no pubspec, atualize [currentReleaseNotes];
 /// `test/release_notes_test.dart` falha se ficarem desalinhadas.
 final currentReleaseNotes = ReleaseNotes(
-  version: '1.8.2',
-  date: DateTime(2026, 11, 5),
+  version: '1.8.4',
+  date: DateTime(2026, 11, 21),
   highlights: const [
     ReleaseNoteItem(
       icon: Icons.threesixty_rounded,
@@ -93,6 +93,11 @@ final currentReleaseNotes = ReleaseNotes(
     ),
   ],
   fixesPt: const [
+    'Posters partilhados em 2K (1440×2560), muito mais nítidos.',
+    'Ao partilhar um artista, o poster usa a foto do artista.',
+    '"Ir para o artista" em músicas com vários artistas deixa escolher qual '
+        'abrir.',
+    'A barra de progresso do mini leitor segue a cor da capa.',
     'Os botões tocar, anterior e próxima dos widgets funcionam com o app '
         'fechado, sem o abrir.',
     'Arranque mais rápido, sem a animação de abertura.',
@@ -105,6 +110,10 @@ final currentReleaseNotes = ReleaseNotes(
     'Reprodução mais estável, sem falhas com o equalizador ligado.',
   ],
   fixesEn: const [
+    'Shared posters in 2K (1440×2560), much sharper.',
+    'Sharing an artist now uses the artist photo on the poster.',
+    '"Go to artist" on songs with several artists lets you pick which one.',
+    'The mini player progress bar follows the cover color.',
     'The widgets\' play, previous and next buttons work with the app closed, '
         'without opening it.',
     'Faster startup, without the opening animation.',

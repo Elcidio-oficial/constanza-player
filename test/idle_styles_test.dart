@@ -5,14 +5,15 @@ import 'package:constanza_player/domain/entities/song.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
 import 'package:constanza_player/presentation/pages/idle/idle_styles.dart';
 import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:constanza_player/l10n/app_delegates.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Desenha os 10 estilos do ecrã de repouso no tamanho de um telefone:
-/// nenhum pode transbordar nem lançar erros. Com IDLE_SHOTS=<pasta>,
+/// nenhum pode transbordar nem lançar erros. Com `IDLE_SHOTS=<pasta>`,
 /// guarda também um PNG de cada um para revisão visual.
 void main() {
   final out = Platform.environment['IDLE_SHOTS'];
@@ -59,7 +60,7 @@ void main() {
           child: MaterialApp(
             theme: ThemeData(fontFamily: 'Roboto'),
             locale: const Locale('pt'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: Builder(
               builder: (context) {

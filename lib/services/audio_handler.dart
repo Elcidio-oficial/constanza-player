@@ -379,8 +379,9 @@ class ConstanzaAudioHandler extends BaseAudioHandler
       if (_eqSessionId != 0) await AudioEffectsService.release();
       await AudioEffectsService.init(sessionId);
       _eqSessionId = sessionId;
-      if (_lastEqConfig != null)
+      if (_lastEqConfig != null) {
         await AudioEffectsService.apply(_lastEqConfig!);
+      }
     } catch (e) {
       debugPrint('[AudioHandler] EQ reinit error: $e');
     }

@@ -430,86 +430,11 @@ class _Header extends ConsumerWidget {
                   ),
                   onTap: () {
                     ctx.pop();
-                    final allArtists = ref.read(libraryProvider).artists;
-                    final names = ArtistLinksText.splitArtists(
-                      currentSong.artist,
+                    ArtistSelectorBottomSheet.showOrNavigate(
+                      context,
+                      ref,
+                      currentSong,
                     );
-                    final found = names
-                        .map(
-                          (n) => allArtists
-                              .where(
-                                (a) => a.name.toLowerCase() == n.toLowerCase(),
-                              )
-                              .firstOrNull,
-                        )
-                        .nonNulls
-                        .toList();
-                    if (found.length == 1) {
-                      Navigator.of(context).push(
-                        AppPageRoute(
-                          page: ArtistDetailPage(artist: found.first),
-                        ),
-                      );
-                    } else if (found.length > 1) {
-                      showModalBottomSheet(
-                        context: context,
-                        backgroundColor: colors.surfaceContainer,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(AppSpacing.radiusXl),
-                          ),
-                        ),
-                        builder: (innerCtx) => SafeArea(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const SizedBox(height: AppSpacing.xs),
-                              Container(
-                                width: 32,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: colors.outline.withValues(alpha: 0.3),
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                ),
-                                child: Text(
-                                  AppLocalizations.of(context).npChooseArtist,
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    color: colors.onSurface.withValues(
-                                      alpha: 0.7,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Divider(
-                                color: colors.outline.withValues(alpha: 0.15),
-                              ),
-                              for (final a in found)
-                                ListTile(
-                                  leading: const Icon(
-                                    Icons.person_outline_rounded,
-                                  ),
-                                  title: Text(a.name),
-                                  onTap: () {
-                                    Navigator.pop(innerCtx);
-                                    Navigator.of(context).push(
-                                      AppPageRoute(
-                                        page: ArtistDetailPage(artist: a),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              const SizedBox(height: AppSpacing.md),
-                            ],
-                          ),
-                        ),
-                      );
-                    }
                   },
                 ),
                 ListTile(

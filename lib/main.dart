@@ -7,7 +7,8 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:window_manager/window_manager.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:constanza_player/l10n/app_delegates.dart';
 import 'package:constanza_player/presentation/providers/lyrics_prefetch.dart';
 import 'package:constanza_player/presentation/providers/lyrics_widget_feeder.dart';
 import 'package:flutter/services.dart';
@@ -491,7 +492,7 @@ class _ConstanzaAppState extends ConsumerState<ConstanzaApp>
       darkTheme: AppTheme.dark(accentColor: accent),
       themeMode: themeState.themeMode,
       locale: themeState.locale,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: router,
       // Desktop: empilha a title bar customizada sobre qualquer rota.

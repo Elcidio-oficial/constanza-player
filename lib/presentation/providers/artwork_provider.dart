@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:constanza_player/services/media_library/media_library_backend.dart';
@@ -245,7 +245,7 @@ class ArtworkNotifier extends StateNotifier<int> {
     if (id == 0) return null;
     try {
       final data = await MediaLibrary.instance
-          .queryArtwork(id, type, size: 1024, quality: 100)
+          .queryArtwork(id, type, size: 2048, quality: 100)
           .timeout(const Duration(seconds: 6));
       if (data == null || data.isEmpty) return null;
       return data;

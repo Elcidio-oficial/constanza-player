@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Rota inicial sem animação. O ecrã de arranque é o NATIVO (logótipo sobre o
 /// fundo `launch_bg`): o primeiro frame do Flutter fica adiado até a rota de

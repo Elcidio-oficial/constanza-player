@@ -38,27 +38,25 @@ class _ProgressBar extends ConsumerWidget {
     final editing = abHere && ref.watch(abEditingProvider);
 
     final seekBar = MediaSeekBar(
-            progress: progress.clamp(0.0, 1.0),
-            style: mediaBarStyle,
-            seed: songId.hashCode,
-            waveform: waveform,
-            position: position,
-            animate: isPlaying,
-            activeColor: accentColor,
-            inactiveColor: colors.onSurface.withValues(alpha: 0.18),
-            neutralColor: colors.onSurface,
-            secondaryColor: colors.secondary,
-            tertiaryColor: colors.tertiary,
-            onSeek: (value) {
-              ref
-                  .read(playerProvider.notifier)
-                  .seek(
-                    Duration(
-                      milliseconds: (value * duration.inMilliseconds).round(),
-                    ),
-                  );
-            },
-          );
+      progress: progress.clamp(0.0, 1.0),
+      style: mediaBarStyle,
+      seed: songId.hashCode,
+      waveform: waveform,
+      position: position,
+      animate: isPlaying,
+      activeColor: accentColor,
+      inactiveColor: colors.onSurface.withValues(alpha: 0.18),
+      neutralColor: colors.onSurface,
+      secondaryColor: colors.secondary,
+      tertiaryColor: colors.tertiary,
+      onSeek: (value) {
+        ref
+            .read(playerProvider.notifier)
+            .seek(
+              Duration(milliseconds: (value * duration.inMilliseconds).round()),
+            );
+      },
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -74,9 +72,8 @@ class _ProgressBar extends ConsumerWidget {
               accent: accentColor,
               editing: editing,
               inset: MediaSeekBar.trackInset(mediaBarStyle),
-              onChanged: (a, b) => ref
-                  .read(abRepeatProvider.notifier)
-                  .setPoints(songId, a, b),
+              onChanged: (a, b) =>
+                  ref.read(abRepeatProvider.notifier).setPoints(songId, a, b),
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
@@ -921,7 +918,6 @@ void _showAbSheet(BuildContext context, WidgetRef ref, Color accent) {
   n.setPoints(song.id, a, b);
   ref.read(abEditingProvider.notifier).state = true;
 }
-
 
 // ============================================================
 // EQ BOTTOM SHEET — inline mini-EQ premium

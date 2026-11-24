@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:constanza_player/core/theme/color_scheme_x.dart';
 import 'package:constanza_player/core/theme/app_spacing.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';

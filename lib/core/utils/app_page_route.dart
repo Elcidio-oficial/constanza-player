@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Professional page transition: subtle slide-up + fade.
 /// Replaces MaterialPageRoute across the app for consistent motion.

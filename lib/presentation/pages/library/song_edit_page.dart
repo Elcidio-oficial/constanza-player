@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 import 'package:constanza_player/core/theme/color_scheme_x.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:cached_network_image/cached_network_image.dart';

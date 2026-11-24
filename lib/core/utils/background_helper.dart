@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:constanza_player/presentation/providers/theme_provider.dart';
 
 /// Helper para aplicar transparência quando o fundo está ativo.

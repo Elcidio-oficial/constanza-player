@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
 import 'package:constanza_player/presentation/widgets/brand_logo.dart';
@@ -331,30 +331,34 @@ class _Access extends StatelessWidget {
     return _Statement(
       title: l10n.onboardingAccessTitle,
       body: l10n.onboardingAccessBody,
-      below: !denied ? null : Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            denied ? Icons.error_outline_rounded : Icons.lock_outline_rounded,
-            size: 18,
-            color: denied
-                ? colors.error
-                : colors.onSurface.withValues(alpha: 0.6),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              denied ? l10n.onboardingDenied : l10n.onboardingPrivacy,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                height: 1.45,
-                color: denied
-                    ? colors.error
-                    : colors.onSurface.withValues(alpha: 0.62),
-              ),
+      below: !denied
+          ? null
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  denied
+                      ? Icons.error_outline_rounded
+                      : Icons.lock_outline_rounded,
+                  size: 18,
+                  color: denied
+                      ? colors.error
+                      : colors.onSurface.withValues(alpha: 0.6),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    denied ? l10n.onboardingDenied : l10n.onboardingPrivacy,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      height: 1.45,
+                      color: denied
+                          ? colors.error
+                          : colors.onSurface.withValues(alpha: 0.62),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

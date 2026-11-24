@@ -10,6 +10,8 @@
 analyzer:
   exclude:
     - build/**
+    # Gerado pelo gen-l10n a cada build — não se edita à mão.
+    - lib/l10n/gen/**
     - android/**
     - ios/**
     - web/**

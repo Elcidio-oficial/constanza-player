@@ -3,10 +3,10 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:constanza_player/l10n/app_delegates.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
@@ -67,12 +67,7 @@ void main() {
             debugShowCheckedModeBanner: false,
             locale: const Locale('pt'),
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
+            localizationsDelegates: appLocalizationsDelegates,
             theme: ThemeData(
               fontFamily: 'Roboto',
               brightness: dark ? Brightness.dark : Brightness.light,

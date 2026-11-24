@@ -1,6 +1,6 @@
 import 'dart:ui';
 import 'package:constanza_player/core/theme/color_scheme_x.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:constanza_player/core/constants/app_constants.dart';
 import 'package:constanza_player/core/theme/app_spacing.dart';
@@ -239,10 +239,13 @@ class _MiniProgress extends ConsumerWidget {
         .watch(playerProvider.select((s) => s.progress))
         .clamp(0.0, 1.0);
     final colors = Theme.of(context).colorScheme;
+    // Mesma cor do botão de play: segue a capa em todos os estilos (antes só
+    // no "dinâmico"; nos outros ficava colors.primary — preto no tema claro).
+    // No estilo "capa" o fundo já é a cor da capa: branco para contrastar.
     final progressColor =
-        (miniStyle == MiniPlayerStyle.dynamic && artworkColor != null)
-        ? artworkColor!
-        : colors.primary;
+        miniStyle == MiniPlayerStyle.artwork && artworkColor != null
+        ? Colors.white.withValues(alpha: 0.9)
+        : MiniPlayer._playBtnColor(miniStyle, artworkColor, colors);
     return _ProgressLine(progress: progress, color: progressColor);
   }
 }

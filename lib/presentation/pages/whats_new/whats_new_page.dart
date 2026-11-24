@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:constanza_player/core/constants/release_notes.dart';
 import 'package:constanza_player/core/theme/app_spacing.dart';
 import 'package:constanza_player/core/theme/color_scheme_x.dart';
@@ -7,6 +6,10 @@ import 'package:constanza_player/l10n/gen/app_localizations.dart';
 
 /// Ecrã "O que há de novo": aparece uma vez depois de uma atualização (ver
 /// [shouldShowWhatsNew]) e fica acessível em Configurações → Sobre.
+///
+/// Tipográfico e sóbrio, como as notas de uma edição: o número da versão em
+/// destaque, as novidades numeradas e separadas por filetes, e as correções
+/// numa lista simples. Sem cartões, ícones nem animações em cascata.
 class WhatsNewPage extends StatelessWidget {
   const WhatsNewPage({super.key, required this.notes});
 
@@ -21,7 +24,7 @@ class WhatsNewPage extends StatelessWidget {
           opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
           child: child,
         ),
-        transitionDuration: const Duration(milliseconds: 350),
+        transitionDuration: const Duration(milliseconds: 300),
       ),
     );
   }
@@ -33,6 +36,12 @@ class WhatsNewPage extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context);
     final fixes = notes.fixes(locale);
+    final date = MaterialLocalizations.of(context).formatMediumDate(notes.date);
+    final rule = Divider(
+      height: 1,
+      thickness: 1,
+      color: colors.onSurface.withValues(alpha: 0.08),
+    );
 
     return Scaffold(
       backgroundColor: colors.surface,
@@ -40,55 +49,73 @@ class WhatsNewPage extends StatelessWidget {
         child: Center(
           // Na janela larga do Windows a coluna não estica até às bordas.
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
+            constraints: const BoxConstraints(maxWidth: 520),
             child: Column(
               children: [
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.lg,
-                      AppSpacing.xl,
+                      AppSpacing.xxl,
                       AppSpacing.lg,
                       AppSpacing.lg,
                     ),
                     children: [
-                      _Header(notes: notes),
-                      const SizedBox(height: AppSpacing.xl),
-                      for (final (i, item) in notes.highlights.indexed)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: _HighlightCard(item: item, locale: locale)
-                              .animate(delay: (120 + 70 * i).ms)
-                              .fadeIn(duration: 320.ms)
-                              .slideY(
-                                begin: 0.08,
-                                end: 0,
-                                curve: Curves.easeOut,
-                              ),
+                      // ── Cabeçalho: versão em destaque ──────────────
+                      Text(
+                        l10n.aboutWhatsNew,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.fadedText(0.55),
                         ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        notes.version,
+                        style: theme.textTheme.displayMedium?.copyWith(
+                          fontWeight: FontWeight.w300,
+                          letterSpacing: -1.5,
+                          height: 1,
+                          color: colors.onSurface,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        date,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.fadedText(0.45),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
+
+                      // ── Novidades numeradas ────────────────────────
+                      rule,
+                      for (final (i, item) in notes.highlights.indexed) ...[
+                        _Highlight(index: i + 1, item: item, locale: locale),
+                        rule,
+                      ],
+
+                      // ── Correções ──────────────────────────────────
                       if (fixes.isNotEmpty) ...[
-                        const SizedBox(height: AppSpacing.lg),
+                        const SizedBox(height: AppSpacing.xl),
                         Text(
                           l10n.whatsNewFixesTitle,
                           style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         for (final fix in fixes)
                           Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: AppSpacing.sm,
-                            ),
+                            padding: const EdgeInsets.only(bottom: 10),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: Icon(
-                                    Icons.check_circle_rounded,
-                                    size: 18,
-                                    color: colors.primary,
+                                Text(
+                                  '–',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: colors.fadedText(0.35),
+                                    height: 1.45,
                                   ),
                                 ),
                                 const SizedBox(width: AppSpacing.sm),
@@ -96,8 +123,8 @@ class WhatsNewPage extends StatelessWidget {
                                   child: Text(
                                     fix,
                                     style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: colors.fadedText(0.75),
-                                      height: 1.35,
+                                      color: colors.fadedText(0.7),
+                                      height: 1.45,
                                     ),
                                   ),
                                 ),
@@ -119,6 +146,13 @@ class WhatsNewPage extends StatelessWidget {
                     width: double.infinity,
                     height: 52,
                     child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.onSurface,
+                        foregroundColor: colors.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                       onPressed: () => Navigator.of(context).pop(),
                       child: Text(
                         l10n.whatsNewContinue,
@@ -139,71 +173,15 @@ class WhatsNewPage extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.notes});
-  final ReleaseNotes notes;
+/// Uma novidade: número discreto à esquerda, título e descrição.
+class _Highlight extends StatelessWidget {
+  const _Highlight({
+    required this.index,
+    required this.item,
+    required this.locale,
+  });
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final l10n = AppLocalizations.of(context);
-    final date = MaterialLocalizations.of(context).formatMediumDate(notes.date);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Image.asset('assets/icon/icon.png', fit: BoxFit.cover),
-        ).animate().scale(
-          begin: const Offset(0.85, 0.85),
-          duration: 380.ms,
-          curve: Curves.easeOutBack,
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        Text(
-          l10n.whatsNewEyebrow,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: colors.primary,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.6,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xxs),
-        Text(
-          l10n.whatsNewTitle(notes.version),
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.4,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xxs),
-        Text(
-          date,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.fadedText(0.5),
-          ),
-        ),
-      ],
-    ).animate().fadeIn(duration: 300.ms);
-  }
-}
-
-class _HighlightCard extends StatelessWidget {
-  const _HighlightCard({required this.item, required this.locale});
+  final int index;
   final ReleaseNoteItem item;
   final Locale locale;
 
@@ -211,48 +189,41 @@ class _HighlightCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final radius = BorderRadius.circular(AppSpacing.radiusLg);
 
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: colors.isLight
-          ? colors.lightCard(borderRadius: radius)
-          : BoxDecoration(
-              color: colors.onSurface.withValues(alpha: 0.05),
-              borderRadius: radius,
-              border: Border.all(
-                color: colors.onSurface.withValues(alpha: 0.08),
-              ),
-            ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md + 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: colors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+          SizedBox(
+            width: 36,
+            child: Text(
+              index.toString().padLeft(2, '0'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.fadedText(0.35),
+                fontWeight: FontWeight.w500,
+                height: 1.6,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-            child: Icon(item.icon, color: colors.primary, size: 22),
           ),
-          const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   item.title(locale),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
                   item.body(locale),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.fadedText(0.7),
-                    height: 1.4,
+                    color: colors.fadedText(0.65),
+                    height: 1.45,
                   ),
                 ),
               ],
