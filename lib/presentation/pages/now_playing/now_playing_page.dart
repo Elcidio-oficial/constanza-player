@@ -25,6 +25,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart' hide RepeatMode;
 import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_backdrop.dart';
+import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_grounds.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:constanza_player/core/constants/app_constants.dart';

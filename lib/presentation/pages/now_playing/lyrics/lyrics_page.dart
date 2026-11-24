@@ -325,14 +325,38 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
   Widget build(BuildContext context) {
     final baseTheme = Theme.of(context);
     final baseColors = baseTheme.colorScheme;
-    final colors = baseColors;
-    final theme = baseTheme.copyWith(colorScheme: colors);
-    final lyrics = ref.watch(lyricsProvider);
     final style = ref.watch(lyricsStyleProvider);
-    final focusColor = style.resolveFocus(
-      colors,
-      artwork: ref.watch(artworkPaletteProvider)?.vibrant,
+    final palette = ref.watch(artworkPaletteProvider);
+    // Chão escolhido em Estilo das letras → Cor do fundo (null = capa + véu).
+    final ground = lyricsGroundColors(
+      ground: style.ground,
+      preset: style.groundPreset,
+      customA: style.groundA,
+      customB: style.groundB,
+      palette: palette,
     );
+    // Os chãos em gradiente são escuros: a página passa a esquema escuro
+    // para o texto e os ícones continuarem legíveis no tema claro.
+    final colors = ground == null ? baseColors : lyricsDarkScheme(baseColors);
+    final theme = ground == null
+        ? baseTheme
+        : baseTheme.copyWith(
+            brightness: Brightness.dark,
+            colorScheme: colors,
+            // O textTheme do tema claro traz cores escuras "cozidas".
+            textTheme: baseTheme.textTheme.apply(
+              bodyColor: colors.onSurface,
+              displayColor: colors.onSurface,
+            ),
+            iconTheme: baseTheme.iconTheme.copyWith(color: colors.onSurface),
+            appBarTheme: baseTheme.appBarTheme.copyWith(
+              foregroundColor: colors.onSurface,
+              iconTheme: IconThemeData(color: colors.onSurface),
+              systemOverlayStyle: SystemUiOverlayStyle.light,
+            ),
+          );
+    final lyrics = ref.watch(lyricsProvider);
+    final focusColor = style.resolveFocus(colors, artwork: palette?.vibrant);
     // Energia real da faixa para o movimento Pulso (null = sem análise).
     final waveform =
         (style.motion == LyricsMotion.pulse ||
@@ -444,12 +468,11 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
       child: BackgroundWrapper(
         child: Stack(
           children: [
-            _BlurredArtworkBg(songId: songId, opacity: 0.35),
-            // Véu sobre a capa desfocada: escuro no escuro, claro no claro.
-            Container(
-              color: colors.brightness == Brightness.light
-                  ? colors.surface.withValues(alpha: 0.78)
-                  : Colors.black.withValues(alpha: 0.5),
+            ..._lyricsGround(
+              ground: style.ground,
+              colors: ground,
+              songId: songId,
+              scheme: colors,
             ),
             // Cena animada da letra (Estilo das letras → Fundo).
             Positioned.fill(
@@ -1603,3 +1626,60 @@ class _ManualSearchSheetState extends State<_ManualSearchSheet> {
 // LYRICS MINI-PLAYER — barra inferior fixa na tela de letras
 // Premium: título/artista + heart, slider e transport compacto.
 // ============================================================
+
+/// Camadas do chão da letra (por baixo da cena animada).
+///
+/// - Capa: a capa desfocada com véu, que segue o tema (clássico).
+/// - Capa + cor: a capa bem presente, tingida pelo gradiente das cores dela
+///   e com uma sombra suave em baixo, onde fica o mini leitor.
+/// - Gradiente / personalizado: só o gradiente, em diagonal.
+List<Widget> _lyricsGround({
+  required LyricsGround ground,
+  required List<Color>? colors,
+  required int songId,
+  required ColorScheme scheme,
+}) {
+  if (colors == null) {
+    return [
+      _BlurredArtworkBg(songId: songId, opacity: 0.35),
+      // Véu sobre a capa desfocada: escuro no escuro, claro no claro.
+      Container(
+        color: scheme.brightness == Brightness.light
+            ? scheme.surface.withValues(alpha: 0.78)
+            : Colors.black.withValues(alpha: 0.5),
+      ),
+    ];
+  }
+  final gradient = DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: colors,
+      ),
+    ),
+  );
+  if (ground != LyricsGround.cover) {
+    return [
+      const Positioned.fill(child: ColoredBox(color: Colors.black)),
+      Positioned.fill(child: gradient),
+    ];
+  }
+  return [
+    const Positioned.fill(child: ColoredBox(color: Colors.black)),
+    _BlurredArtworkBg(songId: songId, opacity: 0.9),
+    Positioned.fill(child: Opacity(opacity: 0.72, child: gradient)),
+    const Positioned.fill(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x00000000), Color(0x00000000), Color(0x8C000000)],
+            stops: [0, 0.55, 1],
+          ),
+        ),
+      ),
+    ),
+  ];
+}

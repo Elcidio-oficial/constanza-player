@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'lyrics_backdrop.dart';
+import 'lyrics_grounds.dart';
 
 /// Como as linhas se movem no ecrã de letras (só lá — Modo Carro e poster
 /// de partilha têm o seu próprio desenho).
@@ -68,6 +69,10 @@ class LyricsStyle {
     this.customColor = 0xFFFFC857,
     this.showGaps = true,
     this.backdrop = LyricsBackdrop.bubbles,
+    this.ground = LyricsGround.artwork,
+    this.groundPreset = 0,
+    this.groundA = 0xFF9B2CFF,
+    this.groundB = 0xFF0A1626,
   });
 
   final LyricsMotion motion;
@@ -80,6 +85,15 @@ class LyricsStyle {
 
   /// Cena animada atrás da letra.
   final LyricsBackdrop backdrop;
+
+  /// Chão por baixo da cena: capa, capa + cor, gradiente ou personalizado.
+  final LyricsGround ground;
+
+  /// Índice em [LyricsGradients.all] (quando [ground] é preset).
+  final int groundPreset;
+
+  /// As duas cores do gradiente personalizado (ARGB).
+  final int groundA, groundB;
 
   /// Paleta curada para a cor personalizada — tons que funcionam tanto no
   /// claro como no escuro depois do ajuste de contraste.
@@ -101,6 +115,10 @@ class LyricsStyle {
     int? customColor,
     bool? showGaps,
     LyricsBackdrop? backdrop,
+    LyricsGround? ground,
+    int? groundPreset,
+    int? groundA,
+    int? groundB,
   }) => LyricsStyle(
     motion: motion ?? this.motion,
     effect: effect ?? this.effect,
@@ -108,6 +126,10 @@ class LyricsStyle {
     customColor: customColor ?? this.customColor,
     showGaps: showGaps ?? this.showGaps,
     backdrop: backdrop ?? this.backdrop,
+    ground: ground ?? this.ground,
+    groundPreset: groundPreset ?? this.groundPreset,
+    groundA: groundA ?? this.groundA,
+    groundB: groundB ?? this.groundB,
   );
 
   /// Cor de foco final, já legível sobre o fundo atual.
@@ -149,6 +171,24 @@ class LyricsStyleNotifier extends StateNotifier<LyricsStyle> {
   static const _kColor = 'lyrics_color_v1';
   static const _kGaps = 'lyrics_gaps_v1';
   static const _kBackdrop = 'lyrics_backdrop_v1';
+  static const _kGround = 'lyrics_ground_v1';
+  static const _kGroundPreset = 'lyrics_ground_preset_v1';
+  static const _kGroundA = 'lyrics_ground_a_v1';
+  static const _kGroundB = 'lyrics_ground_b_v1';
+
+  /// Chaves guardadas (o backup inclui-as).
+  static const prefKeys = [
+    _kMotion,
+    _kEffect,
+    _kColorMode,
+    _kColor,
+    _kGaps,
+    _kBackdrop,
+    _kGround,
+    _kGroundPreset,
+    _kGroundA,
+    _kGroundB,
+  ];
 
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
@@ -177,6 +217,17 @@ class LyricsStyleNotifier extends StateNotifier<LyricsStyle> {
         p.getString(_kBackdrop),
         LyricsBackdrop.bubbles,
       ),
+      ground: pick(
+        LyricsGround.values,
+        p.getString(_kGround),
+        LyricsGround.artwork,
+      ),
+      groundPreset: (p.getInt(_kGroundPreset) ?? 0).clamp(
+        0,
+        LyricsGradients.all.length - 1,
+      ),
+      groundA: p.getInt(_kGroundA) ?? const LyricsStyle().groundA,
+      groundB: p.getInt(_kGroundB) ?? const LyricsStyle().groundB,
     );
   }
 
@@ -189,6 +240,10 @@ class LyricsStyleNotifier extends StateNotifier<LyricsStyle> {
     await p.setInt(_kColor, next.customColor);
     await p.setBool(_kGaps, next.showGaps);
     await p.setString(_kBackdrop, next.backdrop.name);
+    await p.setString(_kGround, next.ground.name);
+    await p.setInt(_kGroundPreset, next.groundPreset);
+    await p.setInt(_kGroundA, next.groundA);
+    await p.setInt(_kGroundB, next.groundB);
   }
 }
 

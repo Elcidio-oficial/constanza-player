@@ -9,9 +9,95 @@ import 'package:constanza_player/core/theme/app_spacing.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
 import 'package:constanza_player/presentation/providers/artwork_provider.dart';
 
+import 'package:constanza_player/presentation/widgets/color_wheel.dart';
+
 import 'lyric_line_fx.dart';
 import 'lyrics_backdrop.dart';
+import 'lyrics_grounds.dart';
 import 'lyrics_style.dart';
+
+/// Esquema escuro usado sobre os chãos em gradiente: o texto da letra fica
+/// claro mesmo com a app no tema claro (os gradientes são escuros).
+ColorScheme lyricsDarkScheme(ColorScheme base) =>
+    base.brightness == Brightness.dark
+    ? base
+    : ColorScheme.fromSeed(
+        seedColor: base.primary,
+        brightness: Brightness.dark,
+      );
+
+/// Miniatura de um chão (gradiente), para escolher vendo.
+class _GroundTile extends StatelessWidget {
+  const _GroundTile({
+    required this.colors,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+    this.label,
+    this.icon,
+  });
+
+  final List<Color> colors;
+  final bool selected;
+  final Color accent;
+  final VoidCallback onTap;
+  final String? label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(right: 10),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            width: 64,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: colors.length == 1 ? [colors[0], colors[0]] : colors,
+              ),
+              border: Border.all(
+                color: selected
+                    ? accent
+                    : scheme.onSurface.withValues(alpha: 0.08),
+                width: selected ? 2.5 : 1,
+              ),
+            ),
+            padding: const EdgeInsets.all(6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (icon != null) Icon(icon, size: 18, color: Colors.white70),
+                if (label != null)
+                  Text(
+                    label!,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      height: 1.1,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Abre o seletor de estilo das letras (Definições e ecrã de letras).
 Future<void> showLyricsStyleSheet(BuildContext context) {
@@ -276,11 +362,40 @@ class _LyricsStyleSheet extends ConsumerWidget {
       notifier.update(s);
     }
 
-    final focus = style.resolveFocus(colors, artwork: artwork);
-    final bdColors = lyricsBackdropColors(
-      ref.watch(artworkPaletteProvider),
-      colors,
+    final palette = ref.watch(artworkPaletteProvider);
+    final ground = lyricsGroundColors(
+      ground: style.ground,
+      preset: style.groundPreset,
+      customA: style.groundA,
+      customB: style.groundB,
+      palette: palette,
     );
+    // Sobre um chão em gradiente a letra é sempre clara (esquema escuro).
+    final focus = style.resolveFocus(
+      ground == null ? colors : lyricsDarkScheme(colors),
+      artwork: artwork,
+    );
+    final bdColors = lyricsBackdropColors(palette, colors);
+    Future<void> pickGround(bool top) async {
+      final c = await showColorWheelSheet(
+        context,
+        initial: Color(top ? style.groundA : style.groundB),
+        title: top ? l10n.lyricsGroundColorA : l10n.lyricsGroundColorB,
+      );
+      if (c == null) return;
+      final v = c.toARGB32();
+      set(
+        style.copyWith(
+          ground: LyricsGround.custom,
+          groundA: top ? v : null,
+          groundB: top ? null : v,
+        ),
+      );
+    }
+
+    final customColorIsFree =
+        style.colorMode == LyricsColorMode.custom &&
+        !LyricsStyle.swatches.contains(style.customColor);
     final label = theme.textTheme.labelMedium?.copyWith(
       color: colors.onSurface.withValues(alpha: 0.55),
       fontWeight: FontWeight.w700,
@@ -312,10 +427,14 @@ class _LyricsStyleSheet extends ConsumerWidget {
             ),
             child: Row(
               children: [
-                Text(
-                  l10n.lyricsStyleTitle,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
+                Flexible(
+                  child: Text(
+                    l10n.lyricsStyleTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -324,7 +443,12 @@ class _LyricsStyleSheet extends ConsumerWidget {
           // Pré-visualização fixa no topo: o efeito muda enquanto se escolhe.
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: _LivePreview(style: style, focus: focus, backdrop: bdColors),
+            child: _LivePreview(
+              style: style,
+              focus: focus,
+              backdrop: bdColors,
+              ground: ground,
+            ),
           ),
           Flexible(
             // A lista desvanece junto à pré-visualização em vez de ser
@@ -413,6 +537,94 @@ class _LyricsStyleSheet extends ConsumerWidget {
                   ),
                   _Explain(lyricsBackdropDesc(l10n, style.backdrop), focus),
                   const SizedBox(height: AppSpacing.lg),
+                  Text(l10n.lyricsGroundTitle.toUpperCase(), style: label),
+                  const SizedBox(height: AppSpacing.sm),
+                  SizedBox(
+                    height: 100,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        _GroundTile(
+                          label: l10n.lyricsGroundArtwork,
+                          colors: [colors.surface, colors.surfaceContainerHigh],
+                          icon: Icons.album_rounded,
+                          selected: style.ground == LyricsGround.artwork,
+                          accent: focus,
+                          onTap: () =>
+                              set(style.copyWith(ground: LyricsGround.artwork)),
+                        ),
+                        _GroundTile(
+                          label: l10n.lyricsGroundCover,
+                          colors: lyricsGroundColors(
+                            ground: LyricsGround.cover,
+                            preset: 0,
+                            customA: 0,
+                            customB: 0,
+                            palette: palette,
+                          )!,
+                          icon: Icons.album_rounded,
+                          selected: style.ground == LyricsGround.cover,
+                          accent: focus,
+                          onTap: () =>
+                              set(style.copyWith(ground: LyricsGround.cover)),
+                        ),
+                        for (var i = 0; i < LyricsGradients.all.length; i++)
+                          _GroundTile(
+                            colors: LyricsGradients.preset(i),
+                            selected:
+                                style.ground == LyricsGround.preset &&
+                                style.groundPreset == i,
+                            accent: focus,
+                            onTap: () => set(
+                              style.copyWith(
+                                ground: LyricsGround.preset,
+                                groundPreset: i,
+                              ),
+                            ),
+                          ),
+                        _GroundTile(
+                          label: l10n.lyricsGroundCustom,
+                          colors: LyricsGradients.legible([
+                            Color(style.groundA),
+                            Color(style.groundB),
+                          ]),
+                          icon: Icons.palette_rounded,
+                          selected: style.ground == LyricsGround.custom,
+                          accent: focus,
+                          onTap: () => style.ground == LyricsGround.custom
+                              ? pickGround(true)
+                              : set(
+                                  style.copyWith(ground: LyricsGround.custom),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (style.ground == LyricsGround.custom) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        _ColorChip(
+                          label: l10n.lyricsGroundColorA,
+                          color: Color(style.groundA),
+                          icon: Icons.colorize_rounded,
+                          selected: false,
+                          onTap: () => pickGround(true),
+                        ),
+                        _ColorChip(
+                          label: l10n.lyricsGroundColorB,
+                          color: Color(style.groundB),
+                          icon: Icons.colorize_rounded,
+                          selected: false,
+                          onTap: () => pickGround(false),
+                        ),
+                      ],
+                    ),
+                    _Explain(l10n.lyricsGroundCustomHint, focus),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
                   Text(l10n.lyricsStyleColor.toUpperCase(), style: label),
                   const SizedBox(height: AppSpacing.sm),
                   Wrap(
@@ -456,6 +668,29 @@ class _LyricsStyleSheet extends ConsumerWidget {
                             ),
                           ),
                         ),
+                      // Qualquer cor, no disco cromático (o contraste é
+                      // ajustado depois, como nas cores da paleta).
+                      _ColorChip(
+                        label: l10n.lyricsColorPick,
+                        color: customColorIsFree
+                            ? Color(style.customColor)
+                            : colors.onSurface.withValues(alpha: 0.2),
+                        icon: Icons.colorize_rounded,
+                        selected: customColorIsFree,
+                        onTap: () async {
+                          final c = await showColorWheelSheet(
+                            context,
+                            initial: Color(style.customColor),
+                          );
+                          if (c == null) return;
+                          set(
+                            style.copyWith(
+                              colorMode: LyricsColorMode.custom,
+                              customColor: c.toARGB32(),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -662,10 +897,14 @@ class _LivePreview extends StatefulWidget {
     required this.style,
     required this.focus,
     required this.backdrop,
+    this.ground,
   });
   final LyricsStyle style;
   final Color focus;
   final BackdropColors backdrop;
+
+  /// Cores do chão em gradiente; null = chão clássico (segue o tema).
+  final List<Color>? ground;
 
   @override
   State<_LivePreview> createState() => _LivePreviewState();
@@ -718,13 +957,15 @@ class _LivePreviewState extends State<_LivePreview>
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color.alphaBlend(
-              widget.focus.withValues(alpha: 0.10),
-              colors.surface,
-            ),
-            colors.surface,
-          ],
+          colors:
+              widget.ground ??
+              [
+                Color.alphaBlend(
+                  widget.focus.withValues(alpha: 0.10),
+                  colors.surface,
+                ),
+                colors.surface,
+              ],
         ),
         border: Border.all(color: colors.onSurface.withValues(alpha: 0.06)),
       ),
@@ -764,42 +1005,55 @@ class _LivePreviewState extends State<_LivePreview>
               offset: Offset(0, -(_cur - 1.2) * 0.2),
               duration: const Duration(milliseconds: 600),
               curve: Curves.easeOutCubic,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 26,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < lines.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 5),
-                        child: LyricLineFx(
-                          text: lines[i],
-                          offset: i - _cur,
-                          style: widget.style,
-                          baseColor: colors.onSurface,
-                          focusColor: widget.focus,
-                          fontSize: 19,
-                          clock: i == _cur ? _clock : null,
-                          progressOf: (p) =>
-                              ((p.inMilliseconds % _lineMs) / (_lineMs * 0.85))
-                                  .clamp(0.0, 1.0),
-                          pulseOf: (p) => math
-                              .pow(
-                                (0.5 +
-                                        0.5 *
-                                            math.sin(
-                                              p.inMilliseconds / 470 * math.pi,
-                                            ))
-                                    .toDouble(),
-                                3,
-                              )
-                              .toDouble(),
+              // A letra é maior do que a janela (é cortada de propósito);
+              // sem o OverflowBox, com texto ampliado a coluna transbordava.
+              child: OverflowBox(
+                alignment: Alignment.topCenter,
+                minHeight: 0,
+                maxHeight: double.infinity,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 26,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < lines.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: LyricLineFx(
+                            text: lines[i],
+                            offset: i - _cur,
+                            style: widget.style,
+                            baseColor: widget.ground == null
+                                ? colors.onSurface
+                                : Colors.white,
+                            focusColor: widget.focus,
+                            fontSize: 19,
+                            clock: i == _cur ? _clock : null,
+                            progressOf: (p) =>
+                                ((p.inMilliseconds % _lineMs) /
+                                        (_lineMs * 0.85))
+                                    .clamp(0.0, 1.0),
+                            pulseOf: (p) => math
+                                .pow(
+                                  (0.5 +
+                                          0.5 *
+                                              math.sin(
+                                                p.inMilliseconds /
+                                                    470 *
+                                                    math.pi,
+                                              ))
+                                      .toDouble(),
+                                  3,
+                                )
+                                .toDouble(),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

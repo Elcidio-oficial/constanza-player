@@ -76,6 +76,10 @@ class BackupService {
     'lyrics_color_v1',
     'lyrics_gaps_v1',
     'lyrics_backdrop_v1',
+    'lyrics_ground_v1',
+    'lyrics_ground_preset_v1',
+    'lyrics_ground_a_v1',
+    'lyrics_ground_b_v1',
     'lyrics_tap_latency_v1',
     // Estilo dos botões de reprodução
     'constanza_control_style',
