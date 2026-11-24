@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:constanza_player/services/lyrics_service.dart';
+import 'package:constanza_player/core/theme/color_contrast.dart';
 import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
 import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
 import 'package:constanza_player/presentation/providers/control_style_provider.dart';
@@ -140,12 +141,8 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage>
 
   /// Aplica as cores da palette extraída pelo AppShell.
   void _applyColorsFromPalette(ArtworkPalette palette) {
-    _applyColors(
-      _toVividGradient(palette.vibrant),
-      _toVividGradient(palette.secondary ?? palette.vibrant),
-      _toVividGradient(palette.tertiary ?? palette.vibrant),
-      palette.vibrant,
-    );
+    final stops = palette.gradientStops();
+    _applyColors(stops[0], stops[1], stops[2], palette.vibrant);
   }
 
   /// Aplica cores com animação suave
@@ -163,18 +160,6 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage>
       _animC3 = ColorTween(begin: oldC3, end: c3).animate(curve);
     });
     _colorAnim.forward(from: 0);
-  }
-
-  /// Gradient color — faithful to artwork, subtle saturation lift
-  static Color _toVividGradient(Color c) {
-    final hsl = HSLColor.fromColor(c);
-    final isNeutral = hsl.saturation < 0.12;
-    return hsl
-        .withLightness(hsl.lightness.clamp(0.25, 0.55))
-        .withSaturation(
-          isNeutral ? hsl.saturation : (hsl.saturation * 1.1).clamp(0.25, 0.90),
-        )
-        .toColor();
   }
 
   @override
@@ -554,8 +539,7 @@ class _FlatPalette {
   static const _inkBlack = Color(0xFF141414);
 
   /// Tinta com mais contraste: preto ou branco.
-  static Color _inkOn(Color c) =>
-      c.computeLuminance() > 0.30 ? _inkBlack : Colors.white;
+  static Color _inkOn(Color c) => ColorContrast.inkOn(c, dark: _inkBlack);
 
   /// A cor da capa empurrada para viva: muito saturada, luz média.
   static Color _vivid(Color c, {double light = 0.50}) {

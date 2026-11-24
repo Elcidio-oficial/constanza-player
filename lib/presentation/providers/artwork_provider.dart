@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:constanza_player/core/theme/color_contrast.dart';
 import 'package:constanza_player/services/media_library/media_library_backend.dart';
 
 // ============================================================
@@ -37,6 +38,54 @@ class ArtworkPalette {
 
   /// 3ª cor do artwork (pode ser null)
   final Color? tertiary;
+
+  /// As 3 paragens do gradiente do Now Playing (fundo escuro, texto branco).
+  ///
+  /// - Fiel à capa: matiz mantido, só um ligeiro reforço de saturação.
+  /// - Sem repetir: uma paragem com matiz a < 25° de outra já escolhida é
+  ///   trocada por uma variação tonal da primeira (não inventa matizes).
+  /// - Legível: cada paragem é escurecida até dar ≥ 4,5:1 com o branco
+  ///   (WCAG AA), em vez de um teto fixo de luminosidade que deixava
+  ///   amarelos e verdes-lima a ~1,8:1.
+  List<Color> gradientStops() {
+    Color vivid(Color c) {
+      final hsl = HSLColor.fromColor(c);
+      final neutral = ColorContrast.chroma(c) < 0.10;
+      return hsl
+          .withLightness(hsl.lightness.clamp(0.25, 0.55))
+          .withSaturation(
+            neutral ? hsl.saturation : (hsl.saturation * 1.1).clamp(0.25, 0.90),
+          )
+          .toColor();
+    }
+
+    final first = vivid(vibrant);
+    final stops = <Color>[first];
+    for (final c in [secondary, tertiary, muted, dominant]) {
+      if (stops.length == 3) break;
+      if (c == null) continue;
+      final v = vivid(c);
+      final distinct = stops.every(
+        (s) =>
+            ColorContrast.hueDistance(s, v) >= 25 ||
+            ColorContrast.chroma(s) < 0.10 ||
+            ColorContrast.chroma(v) < 0.10,
+      );
+      final same = stops.any((s) => s.toARGB32() == v.toARGB32());
+      if (distinct && !same) stops.add(v);
+    }
+    // Faltam paragens: variações tonais da primeira (mais funda, mais clara).
+    final base = HSLColor.fromColor(first);
+    var k = 0;
+    while (stops.length < 3) {
+      final dl = k.isEven ? -0.14 : 0.10;
+      stops.add(
+        base.withLightness((base.lightness + dl).clamp(0.12, 0.6)).toColor(),
+      );
+      k++;
+    }
+    return [for (final s in stops) ColorContrast.darkenFor(s)];
+  }
 
   static const fallback = ArtworkPalette(
     dominant: Color(0xFF1A1A2E),
@@ -292,7 +341,7 @@ class ArtworkNotifier extends StateNotifier<int> {
         bd.offsetInBytes,
         bd.lengthInBytes,
       );
-      final palette = await compute(_computePaletteInIsolate, rgbaBytes);
+      final palette = await compute(computeArtworkPalette, rgbaBytes);
       if (palette == null) return null;
 
       // ── STEP 3: Cache result (main thread) ──
@@ -320,7 +369,8 @@ class ArtworkNotifier extends StateNotifier<int> {
 /// Todo o trabalho pesado de CPU (scan de pixels, conversão HSL,
 /// ranking de buckets, separação de matiz) acontece aqui,
 /// liberando a main thread para manter 60/120fps.
-ArtworkPalette? _computePaletteInIsolate(Uint8List rgbaBytes) {
+/// Público para os testes: é uma função pura de bytes RGBA → paleta.
+ArtworkPalette? computeArtworkPalette(Uint8List rgbaBytes) {
   // ── Histogram: 12 hue × 4 sat × 4 lum = 192 buckets ──
   const hBins = 12, sBins = 4, lBins = 4;
   final counts = List<int>.filled(hBins * sBins * lBins, 0);
@@ -343,8 +393,12 @@ ArtworkPalette? _computePaletteInIsolate(Uint8List rgbaBytes) {
     final hsl = HSLColor.fromColor(Color.fromARGB(255, r, g, b));
     total++;
     lumSum += hsl.lightness;
-    // Filter achromatic / near-black / near-white
-    if (hsl.saturation < 0.12 || hsl.lightness < 0.06 || hsl.lightness > 0.94) {
+    // Acromáticos fora. Usa-se o croma (max − min) e não a saturação HSL:
+    // esta dá 30–100 % a quase-pretos como (30,15,15), que dominavam o
+    // histograma de capas escuras e davam gradientes castanhos e baços.
+    final chroma =
+        (math.max(r, math.max(g, b)) - math.min(r, math.min(g, b))) / 255;
+    if (chroma < 0.10 || hsl.lightness < 0.06 || hsl.lightness > 0.94) {
       continue;
     }
     chromatic++;
@@ -359,7 +413,7 @@ ArtworkPalette? _computePaletteInIsolate(Uint8List rgbaBytes) {
     rSums[idx] += r;
     gSums[idx] += g;
     bSums[idx] += b;
-    satSums[idx] += hsl.saturation;
+    satSums[idx] += chroma;
   }
 
   if (total == 0) return null;
@@ -417,7 +471,8 @@ ArtworkPalette? _computePaletteInIsolate(Uint8List rgbaBytes) {
 
     picked.add(avgColor);
     pickedHues.add(avgHue);
-    // Vívida = saturada E presente na capa; destaques minúsculos não contam.
+    // Vívida = colorida (croma) E presente na capa; destaques minúsculos
+    // não contam.
     final avgSat = satSums[best] / counts[best];
     pickedScores.add(share < 0.15 ? 0 : avgSat * math.sqrt(share));
   }
