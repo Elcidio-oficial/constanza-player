@@ -12,7 +12,6 @@ import 'package:constanza_player/domain/entities/song.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
 import 'package:constanza_player/presentation/providers/artwork_provider.dart';
 import 'package:constanza_player/presentation/widgets/artwork_image.dart';
-import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
 
 // ============================================================
 // ESTILOS DO ECRÃ DE REPOUSO
@@ -104,11 +103,7 @@ class IdleData {
     required this.vibrant,
     required this.accent,
     required this.ground,
-    required this.controlStyle,
     required this.l10n,
-    required this.onToggle,
-    required this.onPrev,
-    required this.onNext,
   });
 
   final Song? song;
@@ -129,11 +124,7 @@ class IdleData {
   /// Fundo escuro tingido pela capa.
   final Color ground;
 
-  final ControlStyle controlStyle;
   final AppLocalizations l10n;
-  final VoidCallback onToggle;
-  final VoidCallback? onPrev;
-  final VoidCallback? onNext;
 
   String get hh => now.hour.toString().padLeft(2, '0');
   String get mm => now.minute.toString().padLeft(2, '0');
@@ -178,110 +169,6 @@ const _faint = Color(0x4DFFFFFF);
 
 /// Algarismos de largura fixa: a hora não "dança" quando muda.
 const _tabular = [FontFeature.tabularFigures()];
-
-/// Botões de controlo no estilo escolhido, com cores dadas pelo estilo.
-class _Controls extends StatelessWidget {
-  const _Controls({
-    required this.d,
-    this.ink = _white,
-    Color? accent,
-    this.main = 72,
-    this.side = 54,
-    this.gap = 18,
-    this.playFirst = false,
-  }) : accent = accent ?? ink;
-
-  final IdleData d;
-  final Color ink;
-  final Color accent;
-  final double main;
-  final double side;
-  final double gap;
-
-  /// Play à esquerda e saltos à direita (estilos alinhados à esquerda).
-  final bool playFirst;
-
-  Widget _btn(ControlGlyph g, double size, VoidCallback? onTap, String label) {
-    final cc = ControlColors.of(accent, ink);
-    final Widget b;
-    if (d.controlStyle == ControlStyle.classic) {
-      final isMain = g == ControlGlyph.play || g == ControlGlyph.pause;
-      b = Semantics(
-        button: true,
-        label: label,
-        child: InkResponse(
-          onTap: onTap,
-          radius: size * 0.6,
-          child: Container(
-            width: size,
-            height: size,
-            decoration: isMain
-                ? BoxDecoration(color: cc.accent, shape: BoxShape.circle)
-                : null,
-            child: Icon(
-              switch (g) {
-                ControlGlyph.play => Icons.play_arrow_rounded,
-                ControlGlyph.pause => Icons.pause_rounded,
-                ControlGlyph.previous => Icons.skip_previous_rounded,
-                ControlGlyph.next => Icons.skip_next_rounded,
-              },
-              size: size * (isMain ? 0.55 : 0.62),
-              color: isMain ? cc.onAccent : ink,
-            ),
-          ),
-        ),
-      );
-    } else {
-      b = StyledControlButton(
-        style: d.controlStyle,
-        glyph: g,
-        colors: cc,
-        size: size,
-        onTap: onTap,
-        semanticLabel: label,
-      );
-    }
-    return Opacity(opacity: onTap == null ? 0.3 : 1, child: b);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final play = _btn(
-      d.isPlaying ? ControlGlyph.pause : ControlGlyph.play,
-      main,
-      d.onToggle,
-      d.l10n.controlPlayPause,
-    );
-    final prev = _btn(
-      ControlGlyph.previous,
-      side,
-      d.onPrev,
-      d.l10n.controlPrevious,
-    );
-    final next = _btn(ControlGlyph.next, side, d.onNext, d.l10n.controlNext);
-    if (playFirst) {
-      return Row(
-        children: [
-          play,
-          const Spacer(),
-          prev,
-          SizedBox(width: gap),
-          next,
-        ],
-      );
-    }
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        prev,
-        SizedBox(width: gap),
-        play,
-        SizedBox(width: gap),
-        next,
-      ],
-    );
-  }
-}
 
 /// Linha fina de progresso com os tempos por baixo, alinhada à largura
 /// que receber (sem margens próprias).
@@ -439,8 +326,6 @@ class _Editorial extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               _Hairline(d: d),
-              const SizedBox(height: 18),
-              _Controls(d: d, accent: d.accent, playFirst: true),
             ],
           ),
         ),
@@ -558,8 +443,6 @@ class _TurntableState extends State<_Turntable>
               ),
               const SizedBox(height: 22),
               _Hairline(d: d),
-              const SizedBox(height: 14),
-              _Controls(d: d, accent: d.accent, gap: 28),
             ],
           ),
         ),
@@ -702,15 +585,6 @@ class _Swiss extends StatelessWidget {
                     label: const Color(0x99000000),
                     height: 3,
                   ),
-                  const SizedBox(height: 8),
-                  _Controls(
-                    d: d,
-                    ink: ink,
-                    accent: ink,
-                    main: 62,
-                    side: 48,
-                    playFirst: true,
-                  ),
                 ],
               ),
             ),
@@ -776,9 +650,10 @@ class _Clock extends StatelessWidget {
                       ],
                     ),
                   ),
-                  _Controls(d: d, accent: d.accent, main: 46, side: 38, gap: 4),
                 ],
               ),
+              const SizedBox(height: 16),
+              _Hairline(d: d),
             ],
           ),
         ),
@@ -874,8 +749,6 @@ class _Aura extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
                 _Hairline(d: d, color: _white),
-                const SizedBox(height: 12),
-                _Controls(d: d, gap: 30),
               ],
             ),
           ),
@@ -995,12 +868,6 @@ class _Gallery extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                _Controls(
-                  d: d,
-                  ink: const Color(0xFFF2EEE6),
-                  accent: const Color(0xFFF2EEE6),
-                  gap: 30,
-                ),
               ],
             ),
           ),
@@ -1075,8 +942,6 @@ class _Ring extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: d.accent, fontSize: 15),
               ),
-              const SizedBox(height: 18),
-              _Controls(d: d, accent: d.accent, gap: 28),
             ],
           ),
         ),
@@ -1229,8 +1094,6 @@ class _Split extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 _Hairline(d: d, color: block),
-                const SizedBox(height: 12),
-                _Controls(d: d, accent: block, playFirst: true),
               ],
             ),
           ),
@@ -1340,8 +1203,6 @@ class _Duotone extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
                 _Hairline(d: d, color: light),
-                const SizedBox(height: 12),
-                _Controls(d: d, accent: light, playFirst: true),
               ],
             ),
           ),
@@ -1477,8 +1338,6 @@ class _Lineup extends StatelessWidget {
                     ),
                   ),
               ],
-              const SizedBox(height: 22),
-              _Controls(d: d, accent: d.accent, playFirst: true),
             ],
           ),
         ),

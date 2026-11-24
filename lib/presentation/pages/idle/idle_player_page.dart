@@ -12,7 +12,6 @@ import 'package:constanza_player/presentation/pages/idle/idle_styles.dart';
 export 'package:constanza_player/presentation/pages/idle/idle_styles.dart'
     show IdleStyle, idleStyleProvider, idleStyleName, IdleStyleView, IdleData;
 import 'package:constanza_player/presentation/providers/artwork_provider.dart';
-import 'package:constanza_player/presentation/providers/control_style_provider.dart';
 import 'package:constanza_player/presentation/providers/player_provider.dart';
 import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
 
@@ -171,7 +170,6 @@ IdleData idleDataOf(BuildContext context, WidgetRef ref, DateTime now) {
   final l10n = AppLocalizations.of(context);
   final p = ref.watch(playerProvider);
   final palette = ref.watch(artworkPaletteProvider);
-  final n = ref.read(playerProvider.notifier);
   final raw = palette?.vibrant ?? const Color(0xFF9A9A9A);
   final hsl = HSLColor.fromColor(raw);
   final neutral = hsl.saturation < 0.12;
@@ -202,11 +200,7 @@ IdleData idleDataOf(BuildContext context, WidgetRef ref, DateTime now) {
               .withSaturation(hsl.saturation.clamp(0.3, 0.6))
               .withLightness(0.07)
               .toColor(),
-    controlStyle: ref.watch(controlStyleProvider),
     l10n: l10n,
-    onToggle: n.togglePlayPause,
-    onPrev: p.hasPrevious ? n.previous : null,
-    onNext: p.hasNext ? n.next : null,
   );
 }
 
@@ -439,7 +433,8 @@ class _IdlePlayerPageState extends ConsumerState<IdlePlayerPage> {
     final h = mq.size.height;
     return PopScope(
       child: Listener(
-        // Qualquer toque acorda o ecrã; o toque segue para os botões.
+        // Qualquer toque só acorda o ecrã: não há controlos de reprodução
+        // aqui (o ecrã não hiberna e anda no bolso).
         behavior: HitTestBehavior.translucent,
         onPointerDown: (_) => _wake(),
         child: GestureDetector(

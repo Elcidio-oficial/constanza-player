@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:constanza_player/domain/entities/song.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
 import 'package:constanza_player/presentation/pages/idle/idle_styles.dart';
-import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:constanza_player/l10n/app_delegates.dart';
 import 'package:flutter/services.dart';
@@ -81,11 +80,7 @@ void main() {
                   vibrant: const Color(0xFF7B5CD6),
                   accent: const Color(0xFFB49CFF),
                   ground: const Color(0xFF120E1F),
-                  controlStyle: ControlStyle.squircle,
                   l10n: l10n,
-                  onToggle: () {},
-                  onPrev: () {},
-                  onNext: () {},
                 );
                 return Scaffold(
                   body: RepaintBoundary(
@@ -100,6 +95,22 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 600));
       expect(tester.takeException(), isNull);
+
+      // O ecrã não hiberna e anda no bolso: nada no estilo pode reagir a
+      // toques (play/pausa/saltar/seek acidentais). Só mostra o progresso.
+      final view = find.byType(IdleStyleView);
+      for (final t in [InkResponse, InkWell, GestureDetector, Slider]) {
+        expect(
+          find.descendant(of: view, matching: find.byType(t)),
+          findsNothing,
+          reason: '${style.name} não pode ter $t',
+        );
+      }
+      expect(
+        find.descendant(of: view, matching: find.textContaining('3:12')),
+        findsWidgets,
+        reason: '${style.name} tem de mostrar a linha do tempo',
+      );
 
       if (out != null) {
         final boundary =
