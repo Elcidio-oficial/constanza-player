@@ -84,6 +84,8 @@ class _BackupSheetState extends ConsumerState<_BackupSheet> {
       _snack(
         [
           l10n.backupRestoredSummary(restored.settings, restored.lyrics),
+          if (restored.translations > 0)
+            l10n.backupTranslationsRestored(restored.translations),
           if (restored.lyricsUnmatched > 0)
             l10n.backupLyricsUnmatched(restored.lyricsUnmatched),
         ].join('\n'),

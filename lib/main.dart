@@ -33,6 +33,7 @@ import 'package:constanza_player/services/settings_storage_service.dart';
 import 'package:constanza_player/services/default_player_service.dart';
 import 'package:constanza_player/services/floating_player_service.dart';
 import 'package:constanza_player/services/lyrics_service.dart';
+import 'package:constanza_player/services/lyrics_translation_service.dart';
 import 'package:constanza_player/services/audio_analysis_service.dart';
 import 'package:constanza_player/services/bpm_key_fetch_service.dart';
 import 'package:constanza_player/services/crash_reporter.dart';
@@ -104,6 +105,9 @@ void main() async {
       await Future.wait([
         LyricsService.init().catchError((Object e) {
           debugPrint('[Main] LyricsService.init failed: $e');
+        }),
+        LyricsTranslationService.init().catchError((Object e) {
+          debugPrint('[Main] LyricsTranslationService.init failed: $e');
         }),
         AudioAnalysisService.loadCache().catchError((Object e) {
           debugPrint('[Main] AudioAnalysisService.loadCache failed: $e');

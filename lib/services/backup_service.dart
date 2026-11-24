@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:constanza_player/domain/entities/lyric_line.dart';
 import 'package:constanza_player/domain/entities/song.dart';
 import 'package:constanza_player/services/lyrics_service.dart';
+import 'package:constanza_player/services/lyrics_translation_service.dart';
 import 'package:constanza_player/services/settings_storage_service.dart';
 
 /// Resultado de um restauro.
@@ -17,7 +18,11 @@ class BackupRestoreResult {
     required this.settings,
     required this.lyrics,
     required this.lyricsUnmatched,
+    this.translations = 0,
   });
+
+  /// Traduções de letras gravadas.
+  final int translations;
 
   /// Chaves de definições/dados restauradas.
   final int settings;
@@ -37,10 +42,17 @@ class BackupRestoreResult {
 /// Formato v2: `meta`, `data` (chaves do SharedPreferences) e `lyrics`
 /// (letras com título/artista/duração, para as reassociar noutro aparelho,
 /// onde os IDs do MediaStore são outros). Lê também ficheiros v1.
+///
+/// `translations` (traduções feitas pelo utilizador) é um campo aditivo do
+/// v2, e não um v3, de propósito: versões antigas da app ignoram chaves
+/// que não conhecem e continuam a abrir o backup (só sem as traduções).
 class BackupService {
   BackupService._();
 
   static const _formatVersion = 2;
+
+  @visibleForTesting
+  static int get formatVersion => _formatVersion;
 
   /// Chaves do SharedPreferences que entram no backup. Caches (biblioteca,
   /// análise de áudio, BPM), estado de reprodução e credenciais não entram.
@@ -81,6 +93,8 @@ class BackupService {
     'lyrics_ground_a_v1',
     'lyrics_ground_b_v1',
     'lyrics_tap_latency_v1',
+    // Como a tradução aparece (as traduções vão no campo `translations`)
+    LyricsTranslationService.modeKey,
     // Estilo dos botões de reprodução
     'constanza_control_style',
     // Tutoriais já vistos
@@ -130,7 +144,27 @@ class BackupService {
       },
       'data': data,
       'lyrics': _lyricsPayload(songs),
+      'translations': translationsPayload(songs),
     };
+  }
+
+  /// Traduções com título/artista/duração, como as letras.
+  @visibleForTesting
+  static List<Map<String, dynamic>> translationsPayload(List<Song> songs) {
+    final byId = {for (final s in songs) s.id: s};
+    return [
+      for (final id in LyricsTranslationService.allSongIds())
+        if (LyricsTranslationService.load(id) case final t?)
+          {
+            'id': id,
+            if (byId[id] case final s?) ...{
+              'title': s.title,
+              'artist': s.artist,
+              'ms': s.duration.inMilliseconds,
+            },
+            ...t.toJson(),
+          },
+    ];
   }
 
   /// Quantas letras guardadas existem (para mostrar no ecrã de backup).
@@ -250,10 +284,27 @@ class BackupService {
           lyrics++;
         }
       }
+      var translations = 0;
+      final trList = decoded['translations'];
+      if (trList is List) {
+        for (final raw in trList.whereType<Map>()) {
+          final id = matcher.resolve(
+            id: raw['id']?.toString(),
+            title: raw['title'] as String?,
+            artist: raw['artist'] as String?,
+            durationMs: raw['ms'] as int?,
+          );
+          final t = LyricsTranslation.fromJson(raw);
+          if (id == null || t == null || t.isEmpty) continue;
+          await LyricsTranslationService.save(id, t);
+          translations++;
+        }
+      }
       return BackupRestoreResult(
         settings: restored,
         lyrics: lyrics,
         lyricsUnmatched: unmatched,
+        translations: translations,
       );
     } catch (e) {
       debugPrint('[BackupService] import failed: $e');

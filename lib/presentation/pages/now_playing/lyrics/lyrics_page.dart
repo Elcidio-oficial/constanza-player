@@ -50,6 +50,74 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
 
   GlobalKey _keyFor(int idx) => _lineKeys.putIfAbsent(idx, () => GlobalKey());
 
+  // ── Tradução do utilizador ─────────────────────────────────
+  TranslationMode _trMode = LyricsTranslationService.loadMode();
+
+  /// Cache do alinhamento: só recalcula quando muda a música, a letra
+  /// (outra lista) ou a tradução guardada (_trRev). O build corre a cada
+  /// troca de linha e o alinhamento lê/decodifica JSON.
+  (String, List<LyricLine>, int)? _trKey;
+  List<String?>? _trAligned;
+  int _trRev = 0;
+
+  List<String?>? _translationsFor(String songId, List<LyricLine> lines) {
+    final key = (songId, lines, _trRev);
+    final old = _trKey;
+    if (old != null &&
+        old.$1 == key.$1 &&
+        identical(old.$2, key.$2) &&
+        old.$3 == key.$3) {
+      return _trAligned;
+    }
+    _trKey = key;
+    final t = LyricsTranslationService.load(songId);
+    _trAligned = t?.alignTo([for (final l in lines) l.text]);
+    return _trAligned;
+  }
+
+  Future<void> _openTranslationEditor(Song song, List<LyricLine> lines) async {
+    final changed = await openTranslationEditor(
+      context,
+      songId: song.id,
+      title: song.title,
+      artist: song.artist,
+      original: [for (final l in lines) l.text],
+    );
+    if (!changed || !mounted) return;
+    setState(() {
+      _trRev++;
+      // Acabou de traduzir: mostra logo a tradução.
+      if (_trMode == TranslationMode.off) _trMode = TranslationMode.both;
+    });
+    await LyricsTranslationService.saveMode(_trMode);
+  }
+
+  /// Botão 文A: sem tradução abre o editor; com tradução alterna
+  /// original + tradução → só tradução → só original.
+  Future<void> _onTranslatePressed(Song song, List<LyricLine> lines) async {
+    if (_translationsFor(song.id, lines) == null) {
+      return _openTranslationEditor(song, lines);
+    }
+    final next = TranslationMode
+        .values[(_trMode.index + 1) % TranslationMode.values.length];
+    HapticFeedback.selectionClick();
+    setState(() => _trMode = next);
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(milliseconds: 1400),
+          content: Text(switch (next) {
+            TranslationMode.both => l10n.lyricsTranslationModeBoth,
+            TranslationMode.only => l10n.lyricsTranslationModeOnly,
+            TranslationMode.off => l10n.lyricsTranslationModeOff,
+          }),
+        ),
+      );
+    await LyricsTranslationService.saveMode(next);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -450,6 +518,8 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
             keyFor: _keyFor,
             horizontalPadding: isLandscape ? AppSpacing.xl : AppSpacing.lg,
             textAlign: isLandscape ? TextAlign.left : TextAlign.left,
+            translations: _translationsFor(currentSong.id, lyrics.lines),
+            translationMode: _trMode,
           );
 
     // Em landscape, quebra body em Row: lado esquerdo (arte+info+mini controles),
@@ -577,7 +647,21 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
       ];
     }
     if (!lyrics.isLoaded || lyrics.isEmpty) return [];
+    final song = ref.read(playerProvider).currentSong ?? widget.song;
+    final hasTr = _translationsFor(song.id, lyrics.lines) != null;
     return [
+      IconButton(
+        // Aceso quando a tradução está à vista.
+        icon: Icon(
+          Icons.translate_rounded,
+          size: 20,
+          color: hasTr && _trMode != TranslationMode.off
+              ? colors.primary
+              : null,
+        ),
+        tooltip: l10n.lyricsTranslate,
+        onPressed: () => _onTranslatePressed(song, lyrics.lines),
+      ),
       IconButton(
         icon: const Icon(Icons.brush_rounded, size: 20),
         tooltip: l10n.lyricsStyleTitle,
@@ -640,6 +724,29 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
                   onTap: () {
                     ctx.pop();
                     showLyricsStyleSheet(context);
+                  },
+                ),
+                Builder(
+                  builder: (_) {
+                    final song =
+                        ref.read(playerProvider).currentSong ?? widget.song;
+                    final has = _translationsFor(song.id, lyrics.lines) != null;
+                    return ListTile(
+                      leading: const Icon(Icons.translate_rounded),
+                      title: Text(
+                        has ? l10n.lyricsTranslationEdit : l10n.lyricsTranslate,
+                      ),
+                      subtitle: Text(
+                        l10n.lyricsTranslationDesc,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.fadedText(0.4),
+                        ),
+                      ),
+                      onTap: () {
+                        ctx.pop();
+                        _openTranslationEditor(song, lyrics.lines);
+                      },
+                    );
                   },
                 ),
                 ListTile(

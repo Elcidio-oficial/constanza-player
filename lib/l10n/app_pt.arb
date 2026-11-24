@@ -1011,6 +1011,32 @@
   "colorWheelTitle": "Escolher cor",
   "colorWheelBrightness": "Brilho",
   "colorWheelApply": "Aplicar",
+  "lyricsTranslate": "Traduzir letra",
+  "lyricsTranslationEdit": "Editar tradução",
+  "lyricsTranslationDesc": "Escreve a tradução linha a linha; fica no teu backup.",
+  "lyricsTranslationLanguage": "Idioma da tradução",
+  "lyricsTranslationHint": "Tradução",
+  "lyricsTranslationProgress": "{done} de {total} linhas traduzidas",
+  "@lyricsTranslationProgress": {
+    "placeholders": {
+      "done": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "lyricsTranslationRepeats": "As linhas repetidas aparecem uma vez: a tradução vale para todas.",
+  "lyricsTranslationSaved": "Tradução guardada",
+  "lyricsTranslationDeleteConfirm": "Apagar a tradução desta letra?",
+  "lyricsTranslationDiscard": "Sair sem guardar a tradução?",
+  "lyricsTranslationDiscardAction": "Sair sem guardar",
+  "lyricsTranslationModeBoth": "Original e tradução",
+  "lyricsTranslationModeOnly": "Só a tradução",
+  "lyricsTranslationModeOff": "Só o original",
+  "backupTranslationsRestored": "{count, plural, =1{1 tradução de letra restaurada.} other{{count} traduções de letras restauradas.}}",
+  "@backupTranslationsRestored": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "controlPrevious": "Anterior",
   "controlPlayPause": "Reproduzir ou pausar",
   "controlNext": "Seguinte",

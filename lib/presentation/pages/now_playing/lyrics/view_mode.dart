@@ -21,7 +21,20 @@ class _LyricsViewMode extends StatelessWidget {
     required this.keyFor,
     this.horizontalPadding = AppSpacing.lg,
     this.textAlign = TextAlign.left,
+    this.translations,
+    this.translationMode = TranslationMode.off,
   });
+
+  /// Tradução de cada linha (mesma ordem de [lines]); null = sem tradução.
+  final List<String?>? translations;
+  final TranslationMode translationMode;
+
+  String? _tr(int i) {
+    final t = translations;
+    if (t == null || translationMode == TranslationMode.off) return null;
+    return i < t.length ? t[i] : null;
+  }
+
   final List<LyricLine> lines;
   final int currentIndex;
   final LyricsStyle style;
@@ -44,6 +57,39 @@ class _LyricsViewMode extends StatelessWidget {
   final GlobalKey Function(int idx) keyFor;
   final double horizontalPadding;
   final TextAlign textAlign;
+
+  /// "Original e tradução": a tradução por baixo da linha, mais pequena,
+  /// acesa na linha cantada e esbatida nas outras (como a própria letra).
+  Widget _withTranslation(int i, Widget line) {
+    if (translationMode != TranslationMode.both) return line;
+    final t = _tr(i);
+    if (t == null) return line;
+    final current = i == currentIndex;
+    return Column(
+      crossAxisAlignment: textAlign == TextAlign.center
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.stretch,
+      children: [
+        line,
+        const SizedBox(height: 4),
+        AnimatedOpacity(
+          duration: const Duration(milliseconds: 300),
+          opacity: current ? 0.9 : 0.42,
+          child: Text(
+            t,
+            textAlign: textAlign,
+            style: TextStyle(
+              fontSize: baseFontSize * 0.62,
+              height: 1.3,
+              fontWeight: FontWeight.w500,
+              fontStyle: FontStyle.italic,
+              color: current ? focusColor : colors.onSurface,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   /// Pausa a partir da qual aparece o indicador instrumental.
   static const _minGap = Duration(seconds: 7);
@@ -155,17 +201,23 @@ class _LyricsViewMode extends StatelessWidget {
                     },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: LyricLineFx(
-                        text: lines[i].text,
-                        offset: currentIndex >= 0 ? i - currentIndex : null,
-                        style: style,
-                        baseColor: colors.onSurface,
-                        focusColor: focusColor,
-                        fontSize: baseFontSize,
-                        textAlign: textAlign,
-                        clock: i == currentIndex ? clock : null,
-                        progressOf: progressOf,
-                        pulseOf: pulseOf,
+                      child: _withTranslation(
+                        i,
+                        LyricLineFx(
+                          // "Só a tradução": a original fica onde não há.
+                          text: translationMode == TranslationMode.only
+                              ? (_tr(i) ?? lines[i].text)
+                              : lines[i].text,
+                          offset: currentIndex >= 0 ? i - currentIndex : null,
+                          style: style,
+                          baseColor: colors.onSurface,
+                          focusColor: focusColor,
+                          fontSize: baseFontSize,
+                          textAlign: textAlign,
+                          clock: i == currentIndex ? clock : null,
+                          progressOf: progressOf,
+                          pulseOf: pulseOf,
+                        ),
                       ),
                     ),
                   );
