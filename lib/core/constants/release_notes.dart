@@ -44,86 +44,65 @@ class ReleaseNotes {
 /// programa). Ao mudar a versão no pubspec, atualize [currentReleaseNotes];
 /// `test/release_notes_test.dart` falha se ficarem desalinhadas.
 final currentReleaseNotes = ReleaseNotes(
-  version: '1.8.4',
-  date: DateTime(2026, 11, 21),
+  version: '1.9.0',
+  date: DateTime(2026, 11, 24),
   highlights: const [
     ReleaseNoteItem(
-      icon: Icons.threesixty_rounded,
-      titlePt: 'Som 3D e 8D',
+      icon: Icons.picture_in_picture_alt_rounded,
+      titlePt: 'Letra flutuante',
       bodyPt:
-          'O 3D põe a música em colunas virtuais à sua frente; o 8D faz o som '
-          'girar à volta da cabeça. Melhor com auscultadores.',
-      titleEn: '3D and 8D sound',
+          'A letra fica por cima das outras apps quando sai da Constanza. '
+          'Arraste para mover, minimize numa bolha e ajuste a transparência.',
+      titleEn: 'Floating lyrics',
       bodyEn:
-          '3D places the music on virtual speakers in front of you; 8D makes '
-          'it circle your head. Best with headphones.',
+          'Lyrics stay on top of other apps when you leave Constanza. Drag to '
+          'move, minimise to a bubble and adjust the transparency.',
     ),
     ReleaseNoteItem(
-      icon: Icons.equalizer_rounded,
-      titlePt: 'Equalizador profissional',
+      icon: Icons.translate_rounded,
+      titlePt: 'Traduza as letras',
       bodyPt:
-          '10 bandas com curva de resposta, pré-amplificador e limitador: '
-          'pode subir os graves sem o som distorcer.',
-      titleEn: 'Pro equalizer',
+          'Escreva a tradução linha a linha e veja-a por baixo do original. '
+          'O refrão traduz-se uma vez e a tradução vai no seu backup.',
+      titleEn: 'Translate lyrics',
       bodyEn:
-          '10 bands with a response curve, preamp and limiter: boost the bass '
-          'without distortion.',
+          'Write the translation line by line and see it under the original. '
+          'Translate the chorus once; it goes into your backup.',
     ),
     ReleaseNoteItem(
-      icon: Icons.auto_awesome_rounded,
-      titlePt: 'Retrospetiva do mês',
+      icon: Icons.palette_rounded,
+      titlePt: 'Fundos da letra em gradiente',
       bodyPt:
-          'Horas ouvidas, músicas e artistas favoritos e a frase que mais '
-          'ouviu, em cartões prontos a partilhar.',
-      titleEn: 'Monthly recap',
+          '16 gradientes, a capa com as cores dela por cima, ou o seu próprio '
+          'gradiente e cor da letra escolhidos num disco cromático.',
+      titleEn: 'Gradient lyrics backgrounds',
       bodyEn:
-          'Hours listened, top songs and artists and the line you heard the '
-          'most, as cards ready to share.',
+          '16 gradients, the cover tinted with its own colours, or your own '
+          'gradient and lyrics colour picked on a colour wheel.',
     ),
     ReleaseNoteItem(
-      icon: Icons.bookmarks_rounded,
-      titlePt: 'Momentos',
+      icon: Icons.bedtime_rounded,
+      titlePt: 'Ecrã de repouso seguro no bolso',
       bodyPt:
-          'Toque longo numa linha da letra para a guardar e voltar a ouvi-la '
-          'exatamente nesse ponto.',
-      titleEn: 'Moments',
+          'Os ecrãs de repouso mostram só a linha do tempo: já não pausam nem '
+          'saltam músicas com toques sem querer.',
+      titleEn: 'Pocket-safe idle screen',
       bodyEn:
-          'Long-press a lyric line to save it and hear it again from that '
-          'exact point.',
+          'Idle screens now show only the timeline: no more accidental pauses '
+          'or skips from stray touches.',
     ),
   ],
   fixesPt: const [
-    'Posters partilhados em 2K (1440×2560), muito mais nítidos.',
-    'Ao partilhar um artista, o poster usa a foto do artista.',
-    '"Ir para o artista" em músicas com vários artistas deixa escolher qual '
-        'abrir.',
-    'A barra de progresso do mini leitor segue a cor da capa.',
-    'Os botões tocar, anterior e próxima dos widgets funcionam com o app '
-        'fechado, sem o abrir.',
-    'Arranque mais rápido, sem a animação de abertura.',
-    'Aviso dentro do app quando há uma nova versão na Play Store.',
-    'Modo claro em todo o app e widgets redesenhados.',
-    'Os widgets Grande e Capa passam a 4 colunas e ajustam-se quando '
-        'estreitos.',
-    'Animação mais suave no widget de letras.',
-    'Posters de letra legíveis no tom claro.',
-    'Reprodução mais estável, sem falhas com o equalizador ligado.',
+    'Novo estilo de controlos "Só ícones".',
+    'Cores do Now Playing mais fiéis à capa: capas escuras já não dão '
+        'fundos castanhos.',
+    'Texto do Now Playing sempre legível sobre capas claras.',
   ],
   fixesEn: const [
-    'Shared posters in 2K (1440×2560), much sharper.',
-    'Sharing an artist now uses the artist photo on the poster.',
-    '"Go to artist" on songs with several artists lets you pick which one.',
-    'The mini player progress bar follows the cover color.',
-    'The widgets\' play, previous and next buttons work with the app closed, '
-        'without opening it.',
-    'Faster startup, without the opening animation.',
-    'In-app notice when a new version is available on the Play Store.',
-    'Light mode across the app and redesigned widgets.',
-    'The Large and Cover widgets are now 4 columns wide and adapt when '
-        'narrow.',
-    'Smoother animation in the lyrics widget.',
-    'Lyrics posters are readable in light tone.',
-    'More stable playback, no glitches with the equalizer on.',
+    'New "Icons only" control style.',
+    'Now Playing colours truer to the cover: dark covers no longer give '
+        'brown backgrounds.',
+    'Now Playing text always readable on light covers.',
   ],
 );
 

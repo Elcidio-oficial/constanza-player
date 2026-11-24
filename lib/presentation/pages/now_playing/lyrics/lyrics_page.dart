@@ -749,6 +749,8 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
                     );
                   },
                 ),
+                // Só Android tem overlay por cima de outras apps.
+                if (Platform.isAndroid) const FloatingLyricsTile(),
                 ListTile(
                   leading: Icon(Icons.touch_app_rounded, color: colors.primary),
                   title: Text(l10n.lyricsStudioTitle),

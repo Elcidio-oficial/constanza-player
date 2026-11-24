@@ -95,6 +95,9 @@ class BackupService {
     'lyrics_tap_latency_v1',
     // Como a tradução aparece (as traduções vão no campo `translations`)
     LyricsTranslationService.modeKey,
+    // Letra flutuante
+    'floating_lyrics_enabled_v1',
+    'floating_lyrics_opacity_v1',
     // Estilo dos botões de reprodução
     'constanza_control_style',
     // Tutoriais já vistos

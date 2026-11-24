@@ -46,4 +46,7 @@ object WidgetConstants {
 
     /** Canal do leitor flutuante (system overlay sobre o explorador). */
     const val FLOATING_CHANNEL  = "com.constanza.constanza_player/floating"
+
+    /** Canal da letra flutuante (system overlay por cima de qualquer app). */
+    const val FLOATING_LYRICS_CHANNEL = "com.constanza.constanza_player/floating_lyrics"
 }

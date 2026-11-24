@@ -28,6 +28,8 @@ import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_backdrop.
 import 'package:constanza_player/presentation/widgets/lyrics_fx/lyrics_grounds.dart';
 import 'package:constanza_player/presentation/pages/lyrics_translation/translation_editor_page.dart';
 import 'package:constanza_player/services/lyrics_translation_service.dart';
+import 'package:constanza_player/presentation/widgets/floating_lyrics_tile.dart';
+import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:constanza_player/core/constants/app_constants.dart';

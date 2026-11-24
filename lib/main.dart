@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:constanza_player/l10n/app_delegates.dart';
 import 'package:constanza_player/presentation/providers/lyrics_prefetch.dart';
 import 'package:constanza_player/presentation/providers/lyrics_widget_feeder.dart';
+import 'package:constanza_player/presentation/providers/floating_lyrics_provider.dart';
 import 'package:flutter/services.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -485,6 +486,9 @@ class _ConstanzaAppState extends ConsumerState<ConstanzaApp>
     ref.watch(lyricsPrefetchProvider);
     // Widget Letra do ecrã inicial.
     ref.watch(lyricsWidgetFeederProvider);
+    // Letra flutuante: listen (não watch) — mantém-na viva sem reconstruir
+    // a app inteira quando muda a opacidade ou o estado.
+    ref.listen(floatingLyricsProvider, (_, _) {});
     final themeState = ref.watch(themeProvider);
     final accent = themeState.accentColor;
     final router = ref.watch(appRouterProvider);

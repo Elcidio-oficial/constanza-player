@@ -85,6 +85,10 @@ class LyricsTranslationService {
   static const modeKey = 'lyrics_tr_mode_v1';
   static SharedPreferences? _prefs;
 
+  /// Sobe a cada tradução guardada/apagada — quem mostra traduções fora do
+  /// ecrã de letras (letra flutuante) ouve isto para recarregar.
+  static final revision = ValueNotifier<int>(0);
+
   static Future<void> init() async {
     _prefs ??= await SharedPreferences.getInstance();
   }
@@ -107,10 +111,12 @@ class LyricsTranslationService {
   static Future<void> save(String songId, LyricsTranslation t) async {
     if (t.isEmpty) return delete(songId);
     await _prefs?.setString('$_prefix$songId', jsonEncode(t.toJson()));
+    revision.value++;
   }
 
   static Future<void> delete(String songId) async {
     await _prefs?.remove('$_prefix$songId');
+    revision.value++;
   }
 
   static List<String> allSongIds() => [

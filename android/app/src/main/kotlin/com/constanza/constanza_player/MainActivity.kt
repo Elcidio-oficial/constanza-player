@@ -429,6 +429,45 @@ class MainActivity : AudioServiceFragmentActivity() {
                 }
             }
 
+        // Canal da letra flutuante (overlay por cima de qualquer app).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WidgetConstants.FLOATING_LYRICS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hasPermission" -> result.success(FloatingPlayerManager.canDraw(this))
+                    "requestPermission" -> {
+                        requestOverlayPermission()
+                        result.success(null)
+                    }
+                    "show" -> result.success(
+                        FloatingLyricsManager.show(
+                            applicationContext,
+                            (call.argument<Number>("opacity")?.toFloat()) ?: 0.85f,
+                        )
+                    )
+                    "hide" -> {
+                        FloatingLyricsManager.hide()
+                        result.success(null)
+                    }
+                    "setOpacity" -> {
+                        FloatingLyricsManager.setOpacity(
+                            (call.argument<Number>("opacity")?.toFloat()) ?: 0.85f
+                        )
+                        result.success(null)
+                    }
+                    "update" -> {
+                        FloatingLyricsManager.update(
+                            call.argument<String>("cur") ?: "",
+                            call.argument<String>("next") ?: "",
+                            call.argument<String>("curTr"),
+                            call.argument<String>("nextTr"),
+                            call.argument<String>("title") ?: "",
+                        )
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         // Canal do leitor flutuante (system overlay sobre o explorador).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WidgetConstants.FLOATING_CHANNEL)
             .setMethodCallHandler { call, result ->
