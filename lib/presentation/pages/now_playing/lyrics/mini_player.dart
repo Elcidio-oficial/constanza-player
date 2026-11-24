@@ -1,14 +1,130 @@
 // ignore_for_file: curly_braces_in_flow_control_structures, unused_element_parameter
 part of '../now_playing_page.dart';
 
-class _LyricsMiniPlayer extends ConsumerWidget {
+/// Controlos no fundo do ecrã de letras. A pega no topo recolhe-os
+/// (toque ou deslizar para baixo) e deixa só uma linha de progresso, para a
+/// letra ocupar o ecrã todo; tocar ou deslizar para cima volta a mostrá-los.
+/// A escolha fica guardada.
+class _LyricsMiniPlayer extends ConsumerStatefulWidget {
   const _LyricsMiniPlayer();
 
+  static const collapsedKey = 'lyrics_controls_collapsed_v1';
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_LyricsMiniPlayer> createState() => _LyricsMiniPlayerState();
+}
+
+class _LyricsMiniPlayerState extends ConsumerState<_LyricsMiniPlayer> {
+  bool _collapsed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      final v = p.getBool(_LyricsMiniPlayer.collapsedKey) ?? false;
+      if (mounted && v != _collapsed) setState(() => _collapsed = v);
+    });
+  }
+
+  void _setCollapsed(bool v) {
+    if (v == _collapsed) return;
+    HapticFeedback.selectionClick();
+    setState(() => _collapsed = v);
+    SharedPreferences.getInstance().then(
+      (p) => p.setBool(_LyricsMiniPlayer.collapsedKey, v),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final song = ref.watch(playerProvider.select((s) => s.currentSong));
     if (song == null) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
 
+    final handle = Semantics(
+      button: true,
+      label: _collapsed
+          ? MaterialLocalizations.of(context).expandedIconTapHint
+          : MaterialLocalizations.of(context).collapsedIconTapHint,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _setCollapsed(!_collapsed),
+        child: SizedBox(
+          width: 96,
+          height: 22,
+          child: Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: scheme.onSurface.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final Widget body;
+    if (_collapsed) {
+      final pos = ref.watch(playerProvider.select((s) => s.position));
+      final dur = ref.watch(playerProvider.select((s) => s.duration));
+      final accent =
+          ref.watch(artworkPaletteProvider)?.vibrant ?? scheme.primary;
+      final p = dur.inMilliseconds <= 0
+          ? 0.0
+          : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
+      body = SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.xs,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              handle,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: p,
+                  minHeight: 2,
+                  color: accent,
+                  backgroundColor: scheme.onSurface.withValues(alpha: 0.12),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } else {
+      body = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [handle, _controls(context, song)],
+      );
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragEnd: (d) {
+        final v = d.primaryVelocity ?? 0;
+        if (v > 200) _setCollapsed(true);
+        if (v < -200) _setCollapsed(false);
+      },
+      child: AnimatedSize(
+        duration: AppConstants.normal,
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.bottomCenter,
+        child: body,
+      ),
+    );
+  }
+
+  Widget _controls(BuildContext context, Song song) {
     final isPlaying = ref.watch(playerProvider.select((s) => s.isPlaying));
     final position = ref.watch(playerProvider.select((s) => s.position));
     final duration = ref.watch(playerProvider.select((s) => s.duration));

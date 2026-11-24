@@ -535,90 +535,116 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
 
     return Theme(
       data: theme,
-      child: BackgroundWrapper(
-        child: Stack(
-          children: [
-            ..._lyricsGround(
-              ground: style.ground,
-              colors: ground,
-              songId: songId,
-              scheme: colors,
-            ),
-            // Cena animada da letra (Estilo das letras → Fundo).
-            Positioned.fill(
-              child: LyricsBackdropView(
-                // No editor a cena fica parada: só gastava GPU por trás das
-                // caixas de texto.
-                animate: !lyrics.isEditing,
-                kind: style.backdrop,
-                colors: lyricsBackdropColors(
-                  ref.watch(artworkPaletteProvider),
-                  colors,
+      // Contexto abaixo do Theme: menus e diálogos abertos com ele herdam o
+      // tema escuro dos fundos em gradiente (senão os títulos saíam escuros
+      // sobre o painel escuro).
+      child: Builder(
+        builder: (themedCtx) {
+          _themedCtx = themedCtx;
+          return BackgroundWrapper(
+            child: Stack(
+              children: [
+                ..._lyricsGround(
+                  ground: style.ground,
+                  colors: ground,
+                  songId: songId,
+                  scheme: colors,
                 ),
-                position: _clock,
-                energyOf: waveform?.pulseAt,
-              ),
-            ),
-            Scaffold(
-              backgroundColor: Colors.transparent,
-              // Mini-player só em portrait — landscape já mostra controles no pane
-              bottomNavigationBar: (!isLandscape && !lyrics.isEditing)
-                  ? const _LyricsMiniPlayer()
-                  : null,
-              appBar: AppBar(
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                scrolledUnderElevation: 0,
-                leading: IconButton(
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 28),
-                  onPressed: () => context.pop(),
-                ),
-                title: Column(
-                  children: [
-                    Text(
-                      currentSong.title,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.2,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                // Cena animada da letra (Estilo das letras → Fundo).
+                Positioned.fill(
+                  child: LyricsBackdropView(
+                    // No editor a cena fica parada: só gastava GPU por trás das
+                    // caixas de texto.
+                    animate: !lyrics.isEditing,
+                    kind: style.backdrop,
+                    colors: lyricsBackdropColors(
+                      ref.watch(artworkPaletteProvider),
+                      colors,
                     ),
-                    Text(
-                      currentSong.artist,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colors.fadedText(0.4),
-                        fontWeight: FontWeight.w400,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                    position: _clock,
+                    energyOf: waveform?.pulseAt,
+                  ),
                 ),
-                actions: _buildActions(lyrics, colors),
-              ),
-              floatingActionButton: lyrics.isEditing
-                  ? FloatingActionButton(
-                      mini: true,
-                      backgroundColor: colors.primary,
-                      foregroundColor: colors.onPrimary,
-                      onPressed: () => _showAddLineDialog(context),
-                      child: const Icon(Icons.add_rounded),
-                    )
-                  : _userIsScrolling && !lyrics.isEmpty && lyrics.hasSyncedLines
-                  ? FloatingActionButton.small(
-                      backgroundColor: colors.surface.withValues(alpha: 0.85),
-                      foregroundColor: colors.primary,
-                      onPressed: _resumeAutoScroll,
-                      child: const Icon(Icons.my_location_rounded, size: 20),
-                    )
-                  : null,
-              body: scaffoldBody,
+                Scaffold(
+                  backgroundColor: Colors.transparent,
+                  // Mini-player só em portrait — landscape já mostra controles no pane
+                  bottomNavigationBar: (!isLandscape && !lyrics.isEditing)
+                      ? const _LyricsMiniPlayer()
+                      : null,
+                  appBar: AppBar(
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    scrolledUnderElevation: 0,
+                    leading: IconButton(
+                      icon: const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 28,
+                      ),
+                      onPressed: () => context.pop(),
+                    ),
+                    title: Column(
+                      children: [
+                        Text(
+                          currentSong.title,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.2,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          currentSong.artist,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.fadedText(0.4),
+                            fontWeight: FontWeight.w400,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                    actions: _buildActions(lyrics, colors),
+                  ),
+                  floatingActionButton: lyrics.isEditing
+                      ? FloatingActionButton(
+                          mini: true,
+                          backgroundColor: colors.primary,
+                          foregroundColor: colors.onPrimary,
+                          onPressed: () => _showAddLineDialog(context),
+                          child: const Icon(Icons.add_rounded),
+                        )
+                      : _userIsScrolling &&
+                            !lyrics.isEmpty &&
+                            lyrics.hasSyncedLines
+                      ? FloatingActionButton.small(
+                          backgroundColor: colors.surface.withValues(
+                            alpha: 0.85,
+                          ),
+                          foregroundColor: colors.primary,
+                          onPressed: _resumeAutoScroll,
+                          child: const Icon(
+                            Icons.my_location_rounded,
+                            size: 20,
+                          ),
+                        )
+                      : null,
+                  body: scaffoldBody,
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
+  }
+
+  BuildContext? _themedCtx;
+
+  /// Contexto com o tema da página (ver o Builder em [build]).
+  BuildContext get _ctx {
+    final c = _themedCtx;
+    return c != null && c.mounted ? c : context;
   }
 
   List<Widget> _buildActions(LyricsState lyrics, ColorScheme colors) {
@@ -681,9 +707,9 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
   // ── Menu ⋮ ──
 
   void _showMenu(BuildContext context, ColorScheme colors, LyricsState lyrics) {
-    final theme = Theme.of(context);
+    final theme = Theme.of(_ctx);
     showModalBottomSheet(
-      context: context,
+      context: _ctx,
       backgroundColor: colors.surfaceContainer,
       // isScrollControlled: o sheet pode crescer além de ~9/16 da tela; com
       // o SingleChildScrollView abaixo a lista nunca estoura ("BOTTOM
@@ -924,7 +950,7 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
     final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
     showModalBottomSheet(
-      context: context,
+      context: _ctx,
       backgroundColor: colors.surfaceContainer,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
@@ -1061,7 +1087,7 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
   void _showSyncAdjust(BuildContext context, ColorScheme colors) {
     final theme = Theme.of(context);
     showModalBottomSheet(
-      context: context,
+      context: _ctx,
       backgroundColor: colors.surfaceContainer,
       // Sem véu escuro: o utilizador vê a letra a mudar enquanto ajusta.
       barrierColor: Colors.transparent,
@@ -1154,7 +1180,7 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
     final controller = TextEditingController();
     final l10n = AppLocalizations.of(context);
     showDialog(
-      context: context,
+      context: _ctx,
       builder: (ctx) {
         final c = Theme.of(ctx).colorScheme;
         return AlertDialog(
@@ -1224,7 +1250,7 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
     final controller = TextEditingController();
     final l10n = AppLocalizations.of(context);
     showDialog(
-      context: context,
+      context: _ctx,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.lyricsImportLrc),
         content: Column(
@@ -1272,7 +1298,7 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
     final controller = TextEditingController();
     final l10n = AppLocalizations.of(context);
     showDialog(
-      context: context,
+      context: _ctx,
       builder: (ctx) {
         final dc = Theme.of(ctx).colorScheme;
         return AlertDialog(
@@ -1337,7 +1363,7 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
     if (!mounted) return;
 
     final hit = await showModalBottomSheet<LyricsHit>(
-      context: context,
+      context: _ctx,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       shape: const RoundedRectangleBorder(
@@ -1387,7 +1413,7 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
     final lrc = ref.read(lyricsProvider.notifier).exportLrc();
     final l10n = AppLocalizations.of(context);
     showDialog(
-      context: context,
+      context: _ctx,
       builder: (ctx) {
         final c = Theme.of(ctx).colorScheme;
         return AlertDialog(
@@ -1431,7 +1457,7 @@ class _LyricsPageState extends ConsumerState<_LyricsPage>
   void _confirmDelete(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     showDialog(
-      context: context,
+      context: _ctx,
       builder: (ctx) {
         final c = Theme.of(ctx).colorScheme;
         return AlertDialog(
