@@ -367,6 +367,22 @@ class MainActivity : AudioServiceFragmentActivity() {
                         setOverLockScreen(false)
                         result.success(null)
                     }
+                    // Fora da app, o Android só deixa trazê-la para a frente
+                    // com "sobrepor a outras apps"; o MIUI/HyperOS pede ainda
+                    // "mostrar janelas pop-up em segundo plano" e "mostrar no
+                    // ecrã de bloqueio" (não há como ler estas duas).
+                    "idleBackgroundStatus" -> {
+                        result.success(
+                            mapOf(
+                                "overlay" to FloatingPlayerManager.canDraw(this),
+                                "miui" to isMiui(),
+                            ),
+                        )
+                    }
+                    "openIdlePermissions" -> {
+                        openIdlePermissions(call.argument<Boolean>("miui") == true)
+                        result.success(null)
+                    }
                     "keepOn" -> {
                         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         result.success(null)
@@ -461,6 +477,8 @@ class MainActivity : AudioServiceFragmentActivity() {
                             call.argument<String>("curTr"),
                             call.argument<String>("nextTr"),
                             call.argument<String>("title") ?: "",
+                            call.argument<List<String>>("before") ?: emptyList(),
+                            call.argument<List<String>>("after") ?: emptyList(),
                         )
                         result.success(null)
                     }
@@ -536,6 +554,45 @@ class MainActivity : AudioServiceFragmentActivity() {
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(i)
         } catch (_: Exception) {
+        }
+    }
+
+    private fun isMiui(): Boolean = try {
+        @Suppress("PrivateApi")
+        val sp = Class.forName("android.os.SystemProperties")
+        val get = sp.getMethod("get", String::class.java)
+        (get.invoke(null, "ro.miui.ui.version.name") as? String).orEmpty().isNotEmpty() ||
+            (get.invoke(null, "ro.mi.os.version.name") as? String).orEmpty().isNotEmpty()
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Overlay em falta → esse ecrã; senão, no MIUI, "Outras permissões". */
+    private fun openIdlePermissions(miuiStep: Boolean) {
+        if (!miuiStep) {
+            requestOverlayPermission()
+            return
+        }
+        val tries = listOf(
+            Intent("miui.intent.action.APP_PERM_EDITOR")
+                .setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.permissions.PermissionsEditorActivity",
+                )
+                .putExtra("extra_pkgname", packageName),
+            Intent("miui.intent.action.APP_PERM_EDITOR")
+                .putExtra("extra_pkgname", packageName),
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null),
+            ),
+        )
+        for (i in tries) {
+            try {
+                startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: Exception) {
+            }
         }
     }
 

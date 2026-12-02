@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart' hide RepeatMode;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -13,7 +14,6 @@ export 'package:constanza_player/presentation/pages/idle/idle_styles.dart'
     show IdleStyle, idleStyleProvider, idleStyleName, IdleStyleView, IdleData;
 import 'package:constanza_player/presentation/providers/artwork_provider.dart';
 import 'package:constanza_player/presentation/providers/player_provider.dart';
-import 'package:constanza_player/presentation/widgets/tutorial/tutorial.dart';
 
 // ============================================================
 // DEFINIÇÃO — ligado/desligado nas Configurações
@@ -41,6 +41,50 @@ class IdleScreenNotifier extends StateNotifier<bool> {
 final idleScreenProvider = StateNotifierProvider<IdleScreenNotifier, bool>(
   (ref) => IdleScreenNotifier(),
 );
+
+/// Para o ecrã de repouso abrir ao desligar o celular **fora da app**, o
+/// Android exige "sobrepor a outras apps" (e o MIUI/HyperOS também "janelas
+/// pop-up em segundo plano" + "ecrã de bloqueio"). Pede-as ao ligar a opção.
+Future<void> ensureIdleBackgroundPermissions(BuildContext context) async {
+  if (defaultTargetPlatform != TargetPlatform.android) return;
+  const screen = MethodChannel('com.constanza.screen');
+  Map<Object?, Object?>? st;
+  try {
+    st = await screen.invokeMethod<Map<Object?, Object?>>(
+      'idleBackgroundStatus',
+    );
+  } catch (_) {
+    return;
+  }
+  if (st == null || !context.mounted) return;
+  final overlay = st['overlay'] == true;
+  final miui = st['miui'] == true;
+  if (overlay && !miui) return;
+  final l10n = AppLocalizations.of(context);
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(l10n.idleScreenTitle),
+      content: Text(
+        overlay ? l10n.idleBgPermMiui : l10n.idleBgPermOverlay,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(l10n.commonCancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(l10n.idleBgPermOpen),
+        ),
+      ],
+    ),
+  );
+  if (go != true) return;
+  await screen
+      .invokeMethod('openIdlePermissions', {'miui': overlay && miui})
+      .catchError((_) {});
+}
 
 // ============================================================
 // VIGIA — abre o ecrã de repouso quando a app fica parada
@@ -111,31 +155,10 @@ class _IdleWatcherState extends ConsumerState<IdleWatcher>
     }
   }
 
+  /// O ecrã de repouso só abre ao bloquear o dispositivo (ecrã apagado,
+  /// ver [_openNow]); já não abre por inatividade com a app em uso.
   void _restart() {
     _timer?.cancel();
-    _timer = Timer(IdleWatcher.after, _fire);
-  }
-
-  void _fire() {
-    if (!mounted) return;
-    final enabled = ref.read(idleScreenProvider);
-    final hasSong = ref.read(playerProvider).currentSong != null;
-    if (!enabled ||
-        !hasSong ||
-        IdlePlayerPage.isOpen ||
-        IdleWatcher.blockers > 0 ||
-        tutorialRunning) {
-      _restart();
-      return;
-    }
-    final nav = widget.navigator();
-    if (nav == null) {
-      _restart();
-      return;
-    }
-    IdlePlayerPage.open(nav).whenComplete(() {
-      if (mounted) _restart();
-    });
   }
 
   @override

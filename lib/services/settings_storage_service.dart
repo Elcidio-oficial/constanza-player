@@ -164,6 +164,38 @@ class SettingsStorageService {
     await _safePrefs.setStringList(_keyMusicFolders, folders);
   }
 
+  // ─── PASTAS AUTOMÁTICAS (Android) ───
+  // Todas as pastas com áudio entram, menos as excluídas. "Conhecidas" são
+  // as já vistas: uma pasta nova entra sozinha (salvo as de lixo, ver
+  // LibraryNotifier.isJunkFolder). null = ainda no modelo antigo.
+
+  static const _keyKnownFolders = 'constanza_known_folders_v2';
+  static const _keyExcludedFolders = 'constanza_excluded_folders_v2';
+
+  static Set<String>? loadKnownFolders() =>
+      _safePrefs.getStringList(_keyKnownFolders)?.toSet();
+
+  static Set<String> loadExcludedFolders() =>
+      (_safePrefs.getStringList(_keyExcludedFolders) ?? const []).toSet();
+
+  static Future<void> saveFolderModel({
+    required Set<String> known,
+    required Set<String> excluded,
+  }) async {
+    await _safePrefs.setStringList(_keyKnownFolders, known.toList()..sort());
+    await _safePrefs.setStringList(
+      _keyExcludedFolders,
+      excluded.toList()..sort(),
+    );
+  }
+
+  /// Volta a derivar exclusões das pastas guardadas (ex.: após restaurar
+  /// um backup, que só traz a lista de pastas selecionadas).
+  static Future<void> resetFolderModel() async {
+    await _safePrefs.remove(_keyKnownFolders);
+    await _safePrefs.remove(_keyExcludedFolders);
+  }
+
   /// Verifica se o usuário já configurou pastas.
   static bool get hasMusicFolders => _safePrefs.containsKey(_keyMusicFolders);
 

@@ -13,7 +13,14 @@ class LyricsFrame {
     this.currentTr,
     this.nextTr,
     this.title = '',
+    this.before = const [],
+    this.after = const [],
   });
+
+  /// Linhas anteriores à atual (mais antiga primeiro) e seguintes à
+  /// [next]: enchem o cartão quando ele é alto.
+  final List<String> before;
+  final List<String> after;
 
   final String current;
   final String next;
@@ -29,6 +36,8 @@ class LyricsFrame {
     'curTr': currentTr,
     'nextTr': nextTr,
     'title': title,
+    'before': before,
+    'after': after,
   };
 
   @override
@@ -38,10 +47,20 @@ class LyricsFrame {
       other.next == next &&
       other.currentTr == currentTr &&
       other.nextTr == nextTr &&
-      other.title == title;
+      other.title == title &&
+      listEquals(other.before, before) &&
+      listEquals(other.after, after);
 
   @override
-  int get hashCode => Object.hash(current, next, currentTr, nextTr, title);
+  int get hashCode => Object.hash(
+    current,
+    next,
+    currentTr,
+    nextTr,
+    title,
+    Object.hashAll(before),
+    Object.hashAll(after),
+  );
 }
 
 /// Ponte com a letra flutuante nativa (system overlay, Android).

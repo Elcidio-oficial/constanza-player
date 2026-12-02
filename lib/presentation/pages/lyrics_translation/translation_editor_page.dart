@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:constanza_player/core/theme/app_spacing.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
@@ -24,6 +25,56 @@ Future<bool> openTranslationEditor(
     ),
   );
   return changed ?? false;
+}
+
+/// Botão compacto (ícone + rótulo) da barra de ferramentas de tradução.
+class _ToolButton extends StatelessWidget {
+  const _ToolButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.filled = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final fg = filled ? colors.onPrimary : colors.primary;
+    return Expanded(
+      child: Material(
+        color: filled ? colors.primary : colors.surface,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 20, color: fg),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: fg,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Editor de tradução de uma letra, linha a linha.
@@ -169,6 +220,58 @@ class _TranslationEditorPageState extends State<TranslationEditorPage> {
     if (mounted) Navigator.of(context).pop(true);
   }
 
+  /// A letra original (uma linha por verso, sem repetições) — é o que se
+  /// cola no tradutor; a resposta volta com o mesmo número de linhas.
+  String get _originalText => _lines.join('\n');
+
+  void _snack(String msg) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(msg)));
+
+  Future<void> _copyOriginal() async {
+    await Clipboard.setData(ClipboardData(text: _originalText));
+    HapticFeedback.selectionClick();
+    if (mounted) _snack(AppLocalizations.of(context).trCopied);
+  }
+
+  /// Copia a letra e abre o tradutor já com ela (gratuito, sem conta).
+  Future<void> _openTranslator({required bool deepl}) async {
+    await Clipboard.setData(ClipboardData(text: _originalText));
+    final text = Uri.encodeComponent(_originalText);
+    final uri = deepl
+        ? Uri.parse('https://www.deepl.com/translator#auto/$_lang/$text')
+        : Uri.parse(
+            'https://translate.google.com/?sl=auto&tl=$_lang&op=translate&text=$text',
+          );
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) _snack(AppLocalizations.of(context).trCopied);
+  }
+
+  /// Cola a tradução copiada do tradutor: linha N vai para o verso N.
+  Future<void> _pasteTranslation() async {
+    final l10n = AppLocalizations.of(context);
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final got = (data?.text ?? '')
+        .split(RegExp(r'\r?\n'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (!mounted) return;
+    if (got.isEmpty) {
+      _snack(l10n.trPasteEmpty);
+      return;
+    }
+    for (var i = 0; i < _ctrls.length && i < got.length; i++) {
+      _ctrls[i].text = got[i];
+    }
+    HapticFeedback.lightImpact();
+    _snack(
+      got.length == _ctrls.length
+          ? l10n.trPasted(got.length)
+          : l10n.trPastedMismatch(got.length, _ctrls.length),
+    );
+  }
+
   Future<bool> _confirmDiscard() async {
     final l10n = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
@@ -304,6 +407,70 @@ class _TranslationEditorPageState extends State<TranslationEditorPage> {
                   onSelected: (_) => setState(() => _lang = code),
                 ),
             ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary.withValues(alpha: 0.07),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: theme.colorScheme.primary.withValues(alpha: 0.14),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 16,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        l10n.trHelperHint,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: muted,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _ToolButton(
+                      icon: Icons.copy_rounded,
+                      label: l10n.trCopyShort,
+                      onTap: _copyOriginal,
+                    ),
+                    const SizedBox(width: 8),
+                    _ToolButton(
+                      icon: Icons.g_translate_rounded,
+                      label: 'Google',
+                      onTap: () => _openTranslator(deepl: false),
+                    ),
+                    const SizedBox(width: 8),
+                    _ToolButton(
+                      icon: Icons.translate_rounded,
+                      label: 'DeepL',
+                      onTap: () => _openTranslator(deepl: true),
+                    ),
+                    const SizedBox(width: 8),
+                    _ToolButton(
+                      icon: Icons.content_paste_rounded,
+                      label: l10n.trPasteShort,
+                      onTap: _pasteTranslation,
+                      filled: true,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           LinearProgressIndicator(

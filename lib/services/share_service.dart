@@ -12,11 +12,41 @@ import 'package:constanza_player/domain/entities/artist.dart';
 import 'package:constanza_player/domain/entities/playlist.dart';
 import 'package:constanza_player/domain/entities/song.dart';
 import 'package:constanza_player/domain/entities/lyric_line.dart';
+import 'package:constanza_player/l10n/gen/app_localizations.dart';
+import 'package:constanza_player/services/lyrics_translation_service.dart';
 import 'package:constanza_player/presentation/providers/artwork_provider.dart';
 import 'package:constanza_player/services/listening_stats_service.dart';
 import 'package:constanza_player/services/media_tag_service.dart';
 
 part 'share_moments_posters.dart';
+
+/// Separa, dentro de um verso, o original da tradução (modo "as duas").
+const _trMark = '\n​';
+
+/// Verso com a tradução (se houver) por baixo, noutra cor e mais pequena —
+/// para se distinguir logo do original.
+TextSpan _lyricSpan(String text, TextStyle base, Color trColor) {
+  final i = text.indexOf(_trMark);
+  if (i < 0) return TextSpan(text: text, style: base);
+  final size = base.fontSize ?? 40;
+  return TextSpan(
+    style: base,
+    children: [
+      TextSpan(text: text.substring(0, i)),
+      TextSpan(
+        text: '\n${text.substring(i + _trMark.length)}',
+        style: TextStyle(
+          color: trColor.withValues(alpha: base.color?.a ?? 1),
+          fontSize: size * 0.7,
+          fontWeight: FontWeight.w600,
+          fontStyle: FontStyle.italic,
+          letterSpacing: 0,
+          height: 1.3,
+        ),
+      ),
+    ],
+  );
+}
 
 /// Tipo do conteúdo partilhado — controla o chip e o layout.
 enum _PosterKind { song, album, artist, playlist, lyrics }
@@ -228,7 +258,7 @@ class ShareService {
     final pal = await _paletteFor(art, song.numericId, palette);
     // Índice da linha atual dentro da letra sem linhas vazias — é sobre
     // essa lista que cada modelo recorta o seu trecho.
-    final clean = lines.where((l) => !l.isEmpty).toList();
+    var clean = lines.where((l) => !l.isEmpty).toList();
     if (clean.isEmpty) {
       if (context.mounted) {
         await shareSongs(context: context, songs: [song], palette: palette);
@@ -244,6 +274,27 @@ class ShareService {
     }
     if (!context.mounted) return;
 
+    // Com tradução guardada: original, tradução ou as duas na imagem.
+    final tr = LyricsTranslationService.load(song.id);
+    if (tr != null) {
+      final aligned = tr.alignTo([for (final l in clean) l.text]);
+      final mode = await _askTranslationMode(context);
+      if (mode == null || !context.mounted) return;
+      if (mode != TranslationMode.off) {
+        clean = [
+          for (var i = 0; i < clean.length; i++)
+            if (aligned[i] == null || aligned[i]!.trim().isEmpty)
+              clean[i]
+            else
+              clean[i].copyWith(
+                text: mode == TranslationMode.only
+                    ? aligned[i]!.trim()
+                    : '${clean[i].text.trim()}$_trMark${aligned[i]!.trim()}',
+              ),
+        ];
+      }
+    }
+
     await _renderAndShare(
       context: context,
       kind: _PosterKind.lyrics,
@@ -255,6 +306,52 @@ class ShareService {
       lyricsLines: clean,
       lyricsHighlight: hl,
       shareText: '🎵 ${song.title} — ${song.artist}\nvia Constanza Músicas',
+    );
+  }
+
+  /// Idioma do texto na imagem; null = cancelou.
+  static Future<TranslationMode?> _askTranslationMode(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return showModalBottomSheet<TranslationMode>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(
+                l10n.shareLyricsLangTitle,
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+            ),
+            for (final (m, icon, label) in [
+              (
+                TranslationMode.off,
+                Icons.notes_rounded,
+                l10n.shareLyricsLangOriginal,
+              ),
+              (
+                TranslationMode.only,
+                Icons.translate_rounded,
+                l10n.shareLyricsLangTranslation,
+              ),
+              (
+                TranslationMode.both,
+                Icons.view_agenda_outlined,
+                l10n.shareLyricsLangBoth,
+              ),
+            ])
+              ListTile(
+                leading: Icon(icon),
+                title: Text(label),
+                onTap: () => Navigator.pop(ctx, m),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
     );
   }
 
@@ -2205,6 +2302,10 @@ class _LyricsCardPoster extends StatelessWidget {
       card,
     ).withLightness(light ? 0.76 : 0.14).toColor();
     final n = window.lines.length;
+    // Tradução: cor de destaque que se lê sobre o cartão (claro ou escuro).
+    final trAccent = light
+        ? HSLColor.fromColor(palette.vibrant).withLightness(0.32).toColor()
+        : _readableAccent(palette.vibrant);
     // Menos linhas → letra maior.
     final longest = window.lines.fold<int>(
       0,
@@ -2301,20 +2402,23 @@ class _LyricsCardPoster extends StatelessWidget {
               for (var i = 0; i < n; i++)
                 Padding(
                   padding: EdgeInsets.only(bottom: i < n - 1 ? 34 : 0),
-                  child: Text(
-                    window.lines[i].text,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      // Contraste claro entre o verso destacado e os outros.
-                      color: _ink(
-                        context,
-                      ).withValues(alpha: i == window.highlight ? 1.0 : 0.5),
-                      fontSize: fontSize,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1.4,
-                      height: 1.18,
+                  child: Text.rich(
+                    _lyricSpan(
+                      window.lines[i].text,
+                      TextStyle(
+                        // Contraste claro entre o verso destacado e os outros.
+                        color: _ink(
+                          context,
+                        ).withValues(alpha: i == window.highlight ? 1.0 : 0.5),
+                        fontSize: fontSize,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -1.4,
+                        height: 1.18,
+                      ),
+                      trAccent,
                     ),
+                    maxLines: 5,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
             ],
@@ -2372,6 +2476,13 @@ class _LyricsQuotePoster extends StatelessWidget {
         : quote.length <= 80
         ? 94.0
         : 76.0;
+    final qStyle = TextStyle(
+      color: _ink(context),
+      fontSize: quoteSize,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -quoteSize * 0.026,
+      height: 1.1,
+    );
 
     return Stack(
       fit: StackFit.expand,
@@ -2455,17 +2566,17 @@ class _LyricsQuotePoster extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               Flexible(
-                child: Text(
-                  quote,
-                  maxLines: 7,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _ink(context),
-                    fontSize: quoteSize,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -quoteSize * 0.026,
-                    height: 1.1,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      for (var i = 0; i < window.lines.length; i++) ...[
+                        if (i > 0) const TextSpan(text: '\n'),
+                        _lyricSpan(window.lines[i].text.trim(), qStyle, accent),
+                      ],
+                    ],
                   ),
+                  maxLines: 9,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(height: 110),

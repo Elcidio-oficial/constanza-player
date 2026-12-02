@@ -123,6 +123,9 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage>
   // Multi-color palette: 3 gradient colors + primary for mini player
   Color _toC1 = _kDark, _toC2 = _kDark, _toC3 = _kDark;
   Color _rawVibrant = _kDark;
+
+  /// Cor de área da capa (neutros incluídos): fundo dos estilos lisos.
+  Color _rawGround = _kDark;
   Animation<Color?> _animC1 = const AlwaysStoppedAnimation(null);
   Animation<Color?> _animC2 = const AlwaysStoppedAnimation(null);
   Animation<Color?> _animC3 = const AlwaysStoppedAnimation(null);
@@ -148,6 +151,7 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage>
   void _applyColorsFromPalette(ArtworkPalette palette) {
     final stops = palette.gradientStops();
     _applyColors(stops[0], stops[1], stops[2], palette.vibrant);
+    _rawGround = palette.ground ?? palette.vibrant;
   }
 
   /// Aplica cores com animação suave
@@ -181,7 +185,7 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage>
     // Cor plena / cartaz / papel: fundo liso que não segue o tema; a tinta
     // (texto e ícones) é escolhida pelo contraste com esse fundo.
     final flat = themeState.nowPlayingColorStyle.flat
-        ? _FlatPalette.of(themeState.nowPlayingColorStyle, _rawVibrant)
+        ? _FlatPalette.of(themeState.nowPlayingColorStyle, _rawGround)
         : null;
     // Esquema completo (não só surface/onSurface): menus, folhas e chips
     // abertos a partir daqui herdam-no, e com só duas cores trocadas ficava
@@ -500,7 +504,10 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage>
               ),
               // Modo claro: véu claro sobre o fundo colorido → tons pastel da capa.
               if (isLight && flat == null) const _LightWash(),
-              _NowPlayingContent(rawVibrant: _rawVibrant),
+              _NowPlayingContent(
+                rawVibrant: _rawVibrant,
+                rawGround: _rawGround,
+              ),
             ],
           ),
         ),
@@ -547,12 +554,17 @@ class _FlatPalette {
   static Color _inkOn(Color c) => ColorContrast.inkOn(c, dark: _inkBlack);
 
   /// A cor da capa empurrada para viva: muito saturada, luz média.
+  /// Fiel à capa: mantém a luz (capa escura → fundo escuro, branca →
+  /// claro) e só reforça um pouco a saturação.
   static Color _vivid(Color c, {double light = 0.50}) {
     final hsl = HSLColor.fromColor(c);
-    if (hsl.saturation < 0.10) return hsl.withLightness(0.24).toColor();
+    if (ColorContrast.chroma(c) < 0.10) {
+      // Neutro: preto, cinza ou branco, com o leve tom da capa.
+      return hsl.withLightness(hsl.lightness.clamp(0.08, 0.94)).toColor();
+    }
     return hsl
-        .withSaturation((hsl.saturation * 1.5).clamp(0.78, 1.0))
-        .withLightness(light)
+        .withSaturation((hsl.saturation * 1.15).clamp(0.0, 1.0))
+        .withLightness(hsl.lightness.clamp(0.14, 0.80))
         .toColor();
   }
 
@@ -613,8 +625,9 @@ class _FlatColorBg extends StatelessWidget {
 // ============================================================
 
 class _NowPlayingContent extends ConsumerWidget {
-  const _NowPlayingContent({required this.rawVibrant});
+  const _NowPlayingContent({required this.rawVibrant, required this.rawGround});
   final Color rawVibrant;
+  final Color rawGround;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -685,7 +698,7 @@ class _NowPlayingContent extends ConsumerWidget {
     if (themeState.nowPlayingColorStyle.flat) {
       accentColor = _FlatPalette.of(
         themeState.nowPlayingColorStyle,
-        rawVibrant,
+        rawGround,
       ).accent;
     }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Directory, Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:constanza_player/l10n/gen/app_localizations.dart';
@@ -283,6 +284,10 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
             json['minTrackDurationSec'] as int? ??
             ((json['filterShortTracks'] as bool? ?? false) ? 30 : 0),
       );
+    } else if (autoFolders && !SettingsStorageService.hadDataAtLaunch) {
+      // Instalação nova: sem pastas escolhidas à mão, corta também os áudios
+      // curtos (toques, mensagens de voz soltas).
+      state = state.copyWith(minTrackDurationSec: 30);
     }
     _savedFavoriteIds = SettingsStorageService.loadFavorites();
     _savedExcludedIds = SettingsStorageService.loadExcludedSongs();
@@ -332,12 +337,24 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
 
     // Verificar se pastas foram configuradas anteriormente
     final savedFolders = SettingsStorageService.loadMusicFolders();
-    if (savedFolders != null && savedFolders.isNotEmpty) {
-      await _scanWithFolders(savedFolders);
+    if (autoFolders || (savedFolders != null && savedFolders.isNotEmpty)) {
+      await _scanWithFolders(savedFolders ?? const []);
       return;
     }
 
-    // Primeira vez — precisa selecionar pastas
+    // Primeira vez no Windows: começa pela pasta Música do utilizador (e a
+    // de Transferências, se tiver áudio) sem pedir nada; o resto ajusta-se
+    // nas Configurações › Pastas.
+    if (savedFolders == null && !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.windows) {
+      final defaults = _windowsDefaultFolders();
+      if (defaults.isNotEmpty) {
+        await setSelectedFolders(defaults);
+        return;
+      }
+    }
+
+    // Primeira vez (desktop) — precisa selecionar pastas
     state = state.copyWith(status: LibraryStatus.needsFolderSetup);
   }
 
@@ -345,7 +362,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
   Future<void> rescan() async {
     state = state.copyWith(status: LibraryStatus.loading);
     final folders = state.selectedFolders;
-    if (folders.isNotEmpty) {
+    if (autoFolders || folders.isNotEmpty) {
       await _scanWithFolders(folders);
     } else {
       state = state.copyWith(status: LibraryStatus.needsFolderSetup);
@@ -363,8 +380,8 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
         state.status != LibraryStatus.empty) {
       return;
     }
-    final folders = state.selectedFolders;
-    if (folders.isEmpty) return;
+    var folders = state.selectedFolders;
+    if (folders.isEmpty && !autoFolders) return;
     final last = _lastRefresh;
     if (last != null && DateTime.now().difference(last) < _refreshMinInterval) {
       return;
@@ -380,6 +397,8 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
 
       _allScannedSongs = scanned;
       _hasFullScan = true;
+      // Pastas novas entram sozinhas no modo automático.
+      if (autoFolders) folders = _resolveAutoFolders();
 
       final before = {for (final s in state.songs) _sig(s)};
       final after = {
@@ -390,7 +409,10 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       };
       if (before.length == after.length && before.containsAll(after)) {
         // Nada mudou na biblioteca; só atualiza a lista de pastas.
-        state = state.copyWith(allFolders: _extractFolders(scanned));
+        state = state.copyWith(
+          allFolders: _extractFolders(scanned),
+          selectedFolders: folders,
+        );
         return;
       }
       debugPrint(
@@ -409,6 +431,8 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
   /// faz um rescan completo com os novos dados.
   Future<void> reloadFromBackup() async {
     _loadSettings(); // atualiza _savedFavoriteIds, _savedExcludedIds, selectedFolders
+    // As exclusões passam a derivar das pastas restauradas.
+    await SettingsStorageService.resetFolderModel();
     await rescan(); // reconstrói a biblioteca com as novas configurações
   }
 
@@ -424,8 +448,8 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     final granted = await PermissionService.requestAudioPermission();
     if (granted) {
       final savedFolders = SettingsStorageService.loadMusicFolders();
-      if (savedFolders != null && savedFolders.isNotEmpty) {
-        await _scanWithFolders(savedFolders);
+      if (autoFolders || (savedFolders != null && savedFolders.isNotEmpty)) {
+        await _scanWithFolders(savedFolders ?? const []);
       } else {
         state = state.copyWith(status: LibraryStatus.needsFolderSetup);
       }
@@ -455,6 +479,19 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       status: LibraryStatus.loading,
     );
     await SettingsStorageService.saveMusicFolders(folders);
+    // Modo automático: o que ficou desmarcado passa a ser exclusão (e
+    // continua assim mesmo quando aparecem pastas novas).
+    if (autoFolders && _hasFullScan) {
+      final all = _extractFolders(_allScannedSongs);
+      final known = SettingsStorageService.loadKnownFolders() ?? <String>{};
+      await SettingsStorageService.saveFolderModel(
+        known: {...known, ...all},
+        excluded: {
+          for (final f in all)
+            if (!_isInsideAny(f, folders)) f,
+        },
+      );
+    }
 
     // No Windows/Linux/macOS, as pastas selecionadas SÃO as raízes de scan
     // do filesystem (não há MediaStore para listar tudo previamente).
@@ -812,7 +849,90 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     return false;
   }
 
+  /// Pastas padrão do Windows: Música (inclui a do OneDrive, se existir).
+  static List<String> _windowsDefaultFolders() {
+    final home = Platform.environment['USERPROFILE'];
+    if (home == null || home.isEmpty) return const [];
+    final candidates = [
+      '$home\\Music',
+      '$home\\OneDrive\\Music',
+      '$home\\OneDrive\\Música',
+    ];
+    return [
+      for (final c in candidates)
+        if (Directory(c).existsSync()) c,
+    ];
+  }
+
+  /// No Android a biblioteca usa todas as pastas com áudio (sem pedir nada
+  /// na primeira abertura); quem quiser tira pastas nas Configurações.
+  static bool get autoFolders =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Pastas que não guardam música: notas de voz, gravações, toques…
+  /// Ficam de fora por padrão (o utilizador pode voltar a marcá-las).
+  @visibleForTesting
+  static bool isJunkFolder(String path) {
+    final p = path.toLowerCase().replaceAll('\\', '/');
+    const parts = [
+      'whatsapp',
+      'telegram',
+      '/android/media/',
+      '/android/data/',
+      'voice notes',
+      'voice_notes',
+      'recordings',
+      'recorder',
+      'call_rec',
+      'callrecord',
+      'call record',
+      '/notifications',
+      '/ringtones',
+      '/alarms',
+      '/miui/sound',
+      '/system/media/audio',
+      'audiorecord',
+      'sound_recorder',
+    ];
+    return parts.any(p.contains);
+  }
+
+  /// Seleção efetiva no modo automático: todas as pastas do scan menos as
+  /// excluídas. Pastas nunca vistas entram sozinhas (as de lixo não).
+  /// Migra quem vinha do modelo antigo (lista de pastas escolhidas).
+  List<String> _resolveAutoFolders() {
+    final all = _extractFolders(_allScannedSongs);
+    final known = SettingsStorageService.loadKnownFolders();
+    final excluded = SettingsStorageService.loadExcludedFolders();
+    if (known == null) {
+      final legacy = SettingsStorageService.loadMusicFolders();
+      if (legacy != null && legacy.isNotEmpty) {
+        excluded.addAll(all.where((f) => !_isInsideAny(f, legacy)));
+      } else {
+        excluded.addAll(all.where(isJunkFolder));
+      }
+    } else {
+      excluded.addAll(all.where((f) => !known.contains(f) && isJunkFolder(f)));
+    }
+    final selected = [
+      for (final f in all)
+        if (!excluded.contains(f)) f,
+    ];
+    unawaited(
+      SettingsStorageService.saveFolderModel(
+        known: {...?known, ...all},
+        excluded: excluded,
+      ),
+    );
+    unawaited(SettingsStorageService.saveMusicFolders(selected));
+    return selected;
+  }
+
   Future<void> _applyFolderFilter(List<String> folders) async {
+    if (autoFolders && _hasFullScan) {
+      folders = _resolveAutoFolders();
+      state = state.copyWith(selectedFolders: folders);
+    }
     final filtered = _allScannedSongs
         .where(
           (s) =>

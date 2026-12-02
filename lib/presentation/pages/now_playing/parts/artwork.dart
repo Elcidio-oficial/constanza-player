@@ -35,6 +35,7 @@ class _ArtworkCarouselState extends ConsumerState<_ArtworkCarousel> {
   // ou saltar para uma aleatória (com shuffle). Só tratamos onPageChanged
   // como swipe real quando ouve PointerDown nos últimos ~800ms.
   int _lastTouchMs = 0;
+  bool _pointerDown = false;
   static const int _touchWindowMs = 800;
 
   @override
@@ -60,16 +61,29 @@ class _ArtworkCarouselState extends ConsumerState<_ArtworkCarousel> {
     super.dispose();
   }
 
+  bool get _touchRecent =>
+      _pointerDown ||
+      DateTime.now().millisecondsSinceEpoch - _lastTouchMs <= _touchWindowMs;
+
   void _onPageChanged(int index) {
     if (_syncing) return;
-    // Guard de toque: só tratar como swipe se houve PointerDown recente.
-    // Eventos de settle que chegam após resume (tela ligada/notification skip)
-    // ou após animateToPage programático não devem mudar a faixa.
-    final touchAgeMs = DateTime.now().millisecondsSinceEpoch - _lastTouchMs;
-    if (touchAgeMs > _touchWindowMs) {
-      _currentPage = index;
-      return;
-    }
+    // Durante um arrasto do utilizador não se troca de faixa aqui: com um
+    // arrasto lento este evento chegava a meio (ou fora da janela do toque)
+    // e a capa mudava sem a música mudar. A troca é feita em [_onScrollEnd],
+    // quando a página assenta.
+    if (_touchRecent) return;
+    // Eventos de settle após resume / animateToPage programático.
+    _currentPage = index;
+  }
+
+  bool _onScrollEnd(ScrollEndNotification n) {
+    if (_syncing || !_touchRecent || !_pageCtrl.hasClients) return false;
+    final page = _pageCtrl.page?.round();
+    if (page != null) _commitPage(page);
+    return false;
+  }
+
+  void _commitPage(int index) {
     final player = ref.read(playerProvider);
     final currentIdx = player.currentIndex;
 
@@ -171,9 +185,23 @@ class _ArtworkCarouselState extends ConsumerState<_ArtworkCarousel> {
       height: artSize + 16, // extra space for depth translation
       child: Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) =>
-            _lastTouchMs = DateTime.now().millisecondsSinceEpoch,
-        child: PageView.builder(
+        onPointerDown: (_) {
+          _pointerDown = true;
+          _lastTouchMs = DateTime.now().millisecondsSinceEpoch;
+        },
+        // A janela do toque conta a partir de quando o dedo sai, por mais
+        // lento que tenha sido o arrasto.
+        onPointerUp: (_) {
+          _pointerDown = false;
+          _lastTouchMs = DateTime.now().millisecondsSinceEpoch;
+        },
+        onPointerCancel: (_) {
+          _pointerDown = false;
+          _lastTouchMs = DateTime.now().millisecondsSinceEpoch;
+        },
+        child: NotificationListener<ScrollEndNotification>(
+          onNotification: _onScrollEnd,
+          child: PageView.builder(
           controller: _pageCtrl,
           itemCount: queue.length,
           onPageChanged: _onPageChanged,
@@ -223,6 +251,7 @@ class _ArtworkCarouselState extends ConsumerState<_ArtworkCarousel> {
               ),
             );
           },
+          ),
         ),
       ),
     );

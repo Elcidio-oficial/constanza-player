@@ -81,9 +81,9 @@ class ThemeState {
     this.showAlbumArtInList = true,
     this.navBarStyle = NavBarStyle.glass,
     this.miniPlayerStyle = MiniPlayerStyle.glass,
-    // Padrões de fábrica: Clássico + Degradê, barras em Vidro, progresso Espesso.
+    // Padrões de fábrica: Clássico + Cor plena, barras em Vidro, progresso Espesso.
     this.mediaBarStyle = MediaBarStyle.thick,
-    this.nowPlayingColorStyle = NowPlayingColorStyle.degrade,
+    this.nowPlayingColorStyle = NowPlayingColorStyle.solid,
 
     this.useCustomNpColors = false,
     this.npCustomColor1,
@@ -278,7 +278,7 @@ class ThemeState {
       },
       nowPlayingColorStyle:
           NowPlayingColorStyle.values[(json['nowPlayingColorStyle'] as int? ??
-                  NowPlayingColorStyle.degrade.index)
+                  NowPlayingColorStyle.solid.index)
               .clamp(0, NowPlayingColorStyle.values.length - 1)],
 
       useCustomNpColors: json['useCustomNpColors'] as bool? ?? false,

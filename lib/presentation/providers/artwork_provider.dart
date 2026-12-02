@@ -22,7 +22,12 @@ class ArtworkPalette {
     required this.muted,
     this.secondary,
     this.tertiary,
+    this.ground,
   });
+
+  /// A cor que cobre mais área da capa, neutros incluídos (preto, cinza,
+  /// branco). Fundo dos estilos de cor lisa; null = usar [vibrant].
+  final Color? ground;
 
   /// Versão escura rica para bg/tints (mini player, nav bar)
   final Color dominant;
@@ -386,6 +391,8 @@ ArtworkPalette? computeArtworkPalette(Uint8List rgbaBytes) {
   var total = 0;
   var chromatic = 0;
   var lumSum = 0.0;
+  var neutralCount = 0;
+  var neutralR = 0, neutralG = 0, neutralB = 0;
 
   for (int i = 0; i < rgbaBytes.length; i += 4) {
     if (rgbaBytes[i + 3] < 128) continue; // pixels transparentes
@@ -393,6 +400,14 @@ ArtworkPalette? computeArtworkPalette(Uint8List rgbaBytes) {
     final hsl = HSLColor.fromColor(Color.fromARGB(255, r, g, b));
     total++;
     lumSum += hsl.lightness;
+    final rawChroma =
+        (math.max(r, math.max(g, b)) - math.min(r, math.min(g, b))) / 255;
+    if (rawChroma < 0.10) {
+      neutralCount++;
+      neutralR += r;
+      neutralG += g;
+      neutralB += b;
+    }
     // Acromáticos fora. Usa-se o croma (max − min) e não a saturação HSL:
     // esta dá 30–100 % a quase-pretos como (30,15,15), que dominavam o
     // histograma de capas escuras e davam gradientes castanhos e baços.
@@ -418,10 +433,26 @@ ArtworkPalette? computeArtworkPalette(Uint8List rgbaBytes) {
 
   if (total == 0) return null;
 
+  // Cor de área dos neutros (preto/cinza/branco), com o leve tom que tenham.
+  final Color? neutralGround = neutralCount == 0
+      ? null
+      : Color.fromARGB(
+          255,
+          neutralR ~/ neutralCount,
+          neutralG ~/ neutralCount,
+          neutralB ~/ neutralCount,
+        );
+  // Neutros cobrem a maior parte da capa → o fundo é neutro.
+  final neutralWins = neutralCount > total * 0.5;
+
   // ── Capa monocromática (branca, preta, cinza) ──
   // Antes retornava null e a tela mantinha a paleta da música ANTERIOR.
-  if (chromatic < total * 0.06) {
-    final avgL = lumSum / total;
+  // Capa sobretudo branca/clara com detalhes coloridos (ex.: flores nos
+  // cantos de um fundo branco): a cor de destaque é o branco, não a cor de
+  // um detalhe.
+  final avgL = lumSum / total;
+  final mostlyLight = chromatic < total * 0.40 && avgL > 0.70;
+  if (chromatic < total * 0.06 || mostlyLight) {
     Color gray(double l) => HSLColor.fromAHSL(1, 0, 0, l).toColor();
     return ArtworkPalette(
       dominant: gray((avgL * 0.45).clamp(0.10, 0.30)),
@@ -429,6 +460,7 @@ ArtworkPalette? computeArtworkPalette(Uint8List rgbaBytes) {
       muted: gray(0.32),
       secondary: gray((avgL * 0.6).clamp(0.18, 0.45)),
       tertiary: gray(0.14),
+      ground: neutralGround ?? gray(avgL),
     );
   }
 
@@ -529,6 +561,7 @@ ArtworkPalette? computeArtworkPalette(Uint8List rgbaBytes) {
         .toColor(),
     secondary: picked[1],
     tertiary: picked[2],
+    ground: neutralWins && neutralGround != null ? neutralGround : picked[0],
   );
 }
 

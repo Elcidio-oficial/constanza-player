@@ -17,8 +17,14 @@ class ControlStyleNotifier extends StateNotifier<ControlStyle> {
   static const storageKey = 'constanza_control_style';
 
   static ControlStyle _load() {
-    if (!SettingsStorageService.isInitialized) return ControlStyle.classic;
-    final i = SettingsStorageService.safePrefs.getInt(storageKey) ?? 0;
+    // Padrão de fábrica: "Só ícones".
+    if (!SettingsStorageService.isInitialized) return ControlStyle.glyph;
+    final i =
+        SettingsStorageService.safePrefs.getInt(storageKey) ??
+        // Quem já usava a app sem nunca escolher fica no Clássico.
+        (SettingsStorageService.hadDataAtLaunch
+            ? ControlStyle.classic.index
+            : ControlStyle.glyph.index);
     return i >= 0 && i < ControlStyle.values.length
         ? ControlStyle.values[i]
         : ControlStyle.classic;

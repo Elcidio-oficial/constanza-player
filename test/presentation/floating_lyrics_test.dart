@@ -183,8 +183,12 @@ void main() {
           next: 'Night, night',
           currentTr: 'Fica mais uma noite',
           title: 'Goodbye',
+          after: ['You make it right'],
         ),
       );
+      f.debugTick(const Duration(seconds: 19));
+      expect(f.frame.value.before, ['Stay one more night', 'Night, night']);
+      expect(f.frame.value.after, isEmpty);
     });
 
     test('introdução: ♪ e a primeira linha a seguir', () {

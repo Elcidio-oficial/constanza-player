@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.MethodChannel
@@ -50,7 +51,7 @@ object FloatingLyricsManager {
     private const val FIXED_OPACITY = 0.85f
 
     /** Sem toques durante este tempo, o cartão some e fica só a letra. */
-    private const val IDLE_MS = 60_000L
+    private const val IDLE_MS = 7_000L
     private const val MIN_SCALE = 0.8f
     private const val MAX_SCALE = 1.8f
 
@@ -71,6 +72,11 @@ object FloatingLyricsManager {
     private var curTrView: TextView? = null
     private var nextView: TextView? = null
     private var nextTrView: TextView? = null
+    private var lyricsScroll: ScrollView? = null
+    private var beforeBlock: LinearLayout? = null
+    private var afterBlock: LinearLayout? = null
+    private var lastBefore: List<String> = emptyList()
+    private var lastAfter: List<String> = emptyList()
 
     private var opacity = 0.85f
     private var minimized = false
@@ -154,8 +160,19 @@ object FloatingLyricsManager {
         // Já não é regulável (ver [show]).
     }
 
-    fun update(cur: String, next: String, curTr: String?, nextTr: String?, title: String) {
+    fun update(
+        cur: String,
+        next: String,
+        curTr: String?,
+        nextTr: String?,
+        title: String,
+        before: List<String> = emptyList(),
+        after: List<String> = emptyList(),
+    ) {
         if (!isShowing) return
+        lastBefore = before
+        lastAfter = after
+        fillExtras()
         titleView?.text = title
         val noLyrics = cur.isBlank() && next.isBlank()
         val curText = if (noLyrics) "♪  $title" else cur
@@ -172,6 +189,17 @@ object FloatingLyricsManager {
         setOptional(curTrView, curTr)
         setOptional(nextView, next.ifBlank { null })
         setOptional(nextTrView, nextTr)
+        focusCurrent()
+    }
+
+    /** Rola para a linha cantada ficar no terço de cima da área de letra. */
+    private fun focusCurrent(smooth: Boolean = true) {
+        val s = lyricsScroll ?: return
+        s.post {
+            val cur = curView ?: return@post
+            val target = (cur.top - (s.height - cur.height) / 3).coerceAtLeast(0)
+            if (smooth) s.smoothScrollTo(0, target) else s.scrollTo(0, target)
+        }
     }
 
     // ── Construção ──────────────────────────────────────────────────
@@ -229,17 +257,36 @@ object FloatingLyricsManager {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        // Bloco da letra com peso 1: com altura fixa ocupa o espaço entre o
-        // topo e a pega (centrado); com altura automática segue o texto.
+        // Linhas extra (anteriores e seguintes): só com altura fixa, para o
+        // cartão ficar cheio de letra em vez de espaço vazio. O que não
+        // cabe é cortado em baixo.
+        beforeBlock = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        afterBlock = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val lyricsBlock = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.TOP
+            addView(beforeBlock)
             addView(curView)
             addView(curTrView)
             addView(nextView)
             addView(nextTrView)
+            addView(afterBlock)
         }
-        card.addView(lyricsBlock, LinearLayout.LayoutParams(
+        // Rolagem só programática: mantém a linha cantada sempre visível
+        // (nunca cortada pelas linhas anteriores ou pela pega). Não aceita
+        // toques, para o arrastar do cartão continuar a funcionar.
+        val scroll = object : ScrollView(ctx) {
+            override fun onInterceptTouchEvent(ev: MotionEvent?) = false
+            @SuppressLint("ClickableViewAccessibility")
+            override fun onTouchEvent(ev: MotionEvent?) = false
+        }.apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isFillViewport = true
+            addView(lyricsBlock)
+        }
+        lyricsScroll = scroll
+        card.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
         ))
 
@@ -310,6 +357,8 @@ object FloatingLyricsManager {
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    fillExtras()
+                    focusCurrent(smooth = false)
                     ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                         .putInt(K_W, card.layoutParams.width)
                         .putInt(K_H, card.layoutParams.height).apply()
@@ -329,11 +378,35 @@ object FloatingLyricsManager {
             .putFloat(K_SCALE, textScale).apply()
     }
 
+    /** Preenche as linhas extra; com altura automática ficam vazias. */
+    private fun fillExtras() {
+        val c = card ?: return
+        val fixed = (c.layoutParams?.height ?: 0) > 0
+        val ctx = c.context
+        fun fill(block: LinearLayout?, lines: List<String>, alpha: Float, topPad: Int) {
+            block ?: return
+            block.removeAllViews()
+            if (!fixed) return
+            for (s in lines) {
+                if (s.isBlank()) continue
+                block.addView(text(ctx, 15f * textScale, alpha).apply {
+                    text = s
+                    setPadding(0, dp(ctx, topPad), 0, 0)
+                })
+            }
+        }
+        fill(beforeBlock, lastBefore, 0.4f, 0)
+        fill(afterBlock, lastAfter, 0.45f, 6)
+        beforeBlock?.setPadding(0, 0, 0, if ((beforeBlock?.childCount ?: 0) > 0) dp(ctx, 8) else 0)
+    }
+
     private fun applyTextScale() {
+        fillExtras()
         curView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f * textScale)
         curTrView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * textScale)
         nextView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * textScale)
         nextTrView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f * textScale)
+        focusCurrent(smooth = false)
     }
 
     /** Qualquer toque: volta o cartão completo e reinicia a contagem de 60 s. */
@@ -500,6 +573,9 @@ object FloatingLyricsManager {
         curTrView = null
         nextView = null
         nextTrView = null
+        beforeBlock = null
+        afterBlock = null
+        lyricsScroll = null
         header = null
         footer = null
         idle = false

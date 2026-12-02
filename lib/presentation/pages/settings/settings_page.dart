@@ -357,12 +357,17 @@ class SettingsPage extends ConsumerWidget {
               subtitle: l10n.idleScreenDesc,
               colors: colors,
               theme: theme,
-              onTap: () => ref
-                  .read(idleScreenProvider.notifier)
-                  .set(!ref.read(idleScreenProvider)),
+              onTap: () {
+                final v = !ref.read(idleScreenProvider);
+                ref.read(idleScreenProvider.notifier).set(v);
+                if (v) ensureIdleBackgroundPermissions(context);
+              },
               trailing: Switch.adaptive(
                 value: ref.watch(idleScreenProvider),
-                onChanged: (v) => ref.read(idleScreenProvider.notifier).set(v),
+                onChanged: (v) {
+                  ref.read(idleScreenProvider.notifier).set(v);
+                  if (v) ensureIdleBackgroundPermissions(context);
+                },
                 trackOutlineColor: WidgetStatePropertyAll(
                   colors.onSurface.withValues(alpha: 0.15),
                 ),

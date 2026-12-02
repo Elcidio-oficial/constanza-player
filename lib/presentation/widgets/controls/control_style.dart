@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 /// Estilos dos botões de reprodução (anterior, play/pausa, seguinte).
@@ -501,8 +502,48 @@ class StyledControlButton extends StatefulWidget {
   State<StyledControlButton> createState() => _StyledControlButtonState();
 }
 
-class _StyledControlButtonState extends State<StyledControlButton> {
-  bool _down = false;
+class _StyledControlButtonState extends State<StyledControlButton>
+    with TickerProviderStateMixin {
+  // Sem limites: a mola pode passar de 1 (ressalto) ao soltar.
+  late final AnimationController _scale = AnimationController.unbounded(
+    vsync: this,
+    value: 1,
+  );
+
+  // Halo que se expande e desvanece a cada toque.
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+
+  static const _spring = SpringDescription(mass: 1, stiffness: 520, damping: 18);
+  DateTime _downAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  @override
+  void dispose() {
+    _scale.dispose();
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  void _press() {
+    _downAt = DateTime.now();
+    _scale.animateTo(
+      0.86,
+      duration: const Duration(milliseconds: 90),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Future<void> _release() async {
+    // Um toque rápido ainda mostra o afundamento completo.
+    final held = DateTime.now().difference(_downAt).inMilliseconds;
+    if (held < 90) {
+      await Future<void>.delayed(Duration(milliseconds: 90 - held));
+    }
+    if (!mounted) return;
+    _scale.animateWith(SpringSimulation(_spring, _scale.value, 1, 0));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -511,17 +552,37 @@ class _StyledControlButtonState extends State<StyledControlButton> {
       label: widget.semanticLabel,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _down = true),
-        onTapCancel: () => setState(() => _down = false),
+        onTapDown: (_) => _press(),
+        onTapCancel: _release,
         onTapUp: (_) {
-          setState(() => _down = false);
+          _release();
+          _pulse.forward(from: 0);
           HapticFeedback.lightImpact();
           widget.onTap?.call();
         },
-        child: AnimatedScale(
-          scale: _down ? 0.9 : 1,
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut,
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_scale, _pulse]),
+          builder: (context, child) {
+            final p = _pulse.value;
+            return Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                if (_pulse.isAnimating)
+                  IgnorePointer(
+                    child: Container(
+                      width: widget.size * (0.7 + 0.5 * Curves.easeOut.transform(p)),
+                      height: widget.size * (0.7 + 0.5 * Curves.easeOut.transform(p)),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: widget.colors.ink.withValues(alpha: 0.16 * (1 - p)),
+                      ),
+                    ),
+                  ),
+                Transform.scale(scale: _scale.value, child: child),
+              ],
+            );
+          },
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
             child: CustomPaint(

@@ -104,6 +104,10 @@ class LyricsWidgetFeeder {
   @visibleForTesting
   void debugTick(Duration pos) => _tick(pos);
 
+  /// Linhas extra para a letra flutuante (o cartão corta o que não cabe).
+  static const _extraBefore = 2;
+  static const _extraAfter = 10;
+
   void _send(int idx) {
     if (idx == _lastIdx) return;
     _lastIdx = idx;
@@ -112,6 +116,11 @@ class LyricsWidgetFeeder {
       final t = _tr;
       return t != null && i >= 0 && i < t.length ? t[i] : null;
     }
+
+    List<String> range(int from, int to) => [
+      for (var i = from < 0 ? 0 : from; i < to && i < _lines.length; i++)
+        _lines[i].text,
+    ];
 
     final synced = _lines.any((l) => l.isSynced);
     if (_lines.isEmpty) {
@@ -127,6 +136,7 @@ class LyricsWidgetFeeder {
         next: synced ? at(0) : '',
         nextTr: synced ? trAt(0) : null,
         title: _title,
+        after: synced ? range(1, 1 + _extraAfter) : const [],
       );
     } else {
       if (pushToWidget) {
@@ -142,6 +152,8 @@ class LyricsWidgetFeeder {
         currentTr: trAt(idx),
         nextTr: trAt(idx + 1),
         title: _title,
+        before: range(idx - _extraBefore, idx),
+        after: range(idx + 2, idx + 2 + _extraAfter),
       );
     }
   }
