@@ -1,8 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/physics.dart';
-import 'package:flutter/services.dart';
 
 /// Estilos dos botões de reprodução (anterior, play/pausa, seguinte).
 ///
@@ -59,11 +57,16 @@ class ControlPainter extends CustomPainter {
     required this.style,
     required this.glyph,
     required this.colors,
+    this.morph,
   });
 
   final ControlStyle style;
   final ControlGlyph glyph;
   final ControlColors colors;
+
+  /// Só para play/pausa: 0 = triângulo, 1 = barras. Nulo usa [glyph] tal
+  /// como está, sem transição.
+  final double? morph;
 
   bool get _main => glyph == ControlGlyph.play || glyph == ControlGlyph.pause;
 
@@ -149,9 +152,52 @@ class ControlPainter extends CustomPainter {
     }
   }
 
+  /// Triângulo → barras: cada metade do triângulo vira uma barra, pontos
+  /// a pontos (como o play/pausa do gist de ozgurg).
+  static Path morphPath(Offset c, double g, double t) {
+    final h = g / 2;
+    final x = c.dx + g * 0.06;
+    final w = g * 0.26;
+    final top = c.dy - h;
+    final bot = c.dy + h;
+    final l = x - h * 0.78;
+    final tip = x + h * 0.95;
+    final xs = (l + tip) / 2;
+    // Cada forma: TL, TR, BR, BL.
+    final play = [
+      [Offset(l, top), Offset(xs, c.dy - h / 2), Offset(xs, c.dy + h / 2), Offset(l, bot)],
+      [Offset(xs, c.dy - h / 2), Offset(tip, c.dy), Offset(tip, c.dy), Offset(xs, c.dy + h / 2)],
+    ];
+    final bl = c.dx - h * 0.78;
+    final br = c.dx + h * 0.78 - w;
+    final pause = [
+      [Offset(bl, top), Offset(bl + w, top), Offset(bl + w, bot), Offset(bl, bot)],
+      [Offset(br, top), Offset(br + w, top), Offset(br + w, bot), Offset(br, bot)],
+    ];
+    final path = Path();
+    for (var i = 0; i < 2; i++) {
+      final pts = [
+        for (var k = 0; k < 4; k++) Offset.lerp(play[i][k], pause[i][k], t)!,
+      ];
+      path
+        ..moveTo(pts[0].dx, pts[0].dy)
+        ..lineTo(pts[1].dx, pts[1].dy)
+        ..lineTo(pts[2].dx, pts[2].dy)
+        ..lineTo(pts[3].dx, pts[3].dy)
+        ..close();
+    }
+    return path;
+  }
+
+  Path _path(Offset c, double g) {
+    final m = morph;
+    if (m != null && _main) return morphPath(c, g, m);
+    return glyphPath(glyph, c, g);
+  }
+
   void _fillGlyph(Canvas cv, Offset c, double g, Color color) {
     cv.drawPath(
-      glyphPath(glyph, c, g),
+      _path(c, g),
       Paint()
         ..color = color
         ..style = PaintingStyle.fill
@@ -159,7 +205,7 @@ class ControlPainter extends CustomPainter {
     );
     // Traço da mesma cor arredonda as pontas dos triângulos.
     cv.drawPath(
-      glyphPath(glyph, c, g),
+      _path(c, g),
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
@@ -170,7 +216,7 @@ class ControlPainter extends CustomPainter {
 
   void _strokeGlyph(Canvas cv, Offset c, double g, Color color, double w) {
     cv.drawPath(
-      glyphPath(glyph, c, g),
+      _path(c, g),
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
@@ -475,11 +521,15 @@ class ControlPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(ControlPainter old) =>
-      old.style != style || old.glyph != glyph || old.colors != colors;
+      old.style != style ||
+      old.glyph != glyph ||
+      old.colors != colors ||
+      old.morph != morph;
 }
 
-/// Botão de controlo desenhado no estilo escolhido, com um pequeno
-/// afundamento ao tocar.
+/// Botão de controlo desenhado no estilo escolhido. A única animação é o
+/// play ↔ pausa a transformar-se (300 ms, fast_out_slow_in); sem halo,
+/// ressalto nem afundamento.
 class StyledControlButton extends StatefulWidget {
   const StyledControlButton({
     super.key,
@@ -503,47 +553,32 @@ class StyledControlButton extends StatefulWidget {
 }
 
 class _StyledControlButtonState extends State<StyledControlButton>
-    with TickerProviderStateMixin {
-  // Sem limites: a mola pode passar de 1 (ressalto) ao soltar.
-  late final AnimationController _scale = AnimationController.unbounded(
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _morph = AnimationController(
     vsync: this,
-    value: 1,
+    duration: const Duration(milliseconds: 300),
+    value: widget.glyph == ControlGlyph.pause ? 1 : 0,
   );
 
-  // Halo que se expande e desvanece a cada toque.
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 420),
-  );
-
-  static const _spring = SpringDescription(mass: 1, stiffness: 520, damping: 18);
-  DateTime _downAt = DateTime.fromMillisecondsSinceEpoch(0);
+  @override
+  void didUpdateWidget(StyledControlButton old) {
+    super.didUpdateWidget(old);
+    if (widget.glyph == old.glyph) return;
+    if (widget.glyph == ControlGlyph.pause) {
+      _morph.forward();
+    } else if (widget.glyph == ControlGlyph.play) {
+      _morph.reverse();
+    }
+  }
 
   @override
   void dispose() {
-    _scale.dispose();
-    _pulse.dispose();
+    _morph.dispose();
     super.dispose();
   }
 
-  void _press() {
-    _downAt = DateTime.now();
-    _scale.animateTo(
-      0.86,
-      duration: const Duration(milliseconds: 90),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  Future<void> _release() async {
-    // Um toque rápido ainda mostra o afundamento completo.
-    final held = DateTime.now().difference(_downAt).inMilliseconds;
-    if (held < 90) {
-      await Future<void>.delayed(Duration(milliseconds: 90 - held));
-    }
-    if (!mounted) return;
-    _scale.animateWith(SpringSimulation(_spring, _scale.value, 1, 0));
-  }
+  bool get _isMain =>
+      widget.glyph == ControlGlyph.play || widget.glyph == ControlGlyph.pause;
 
   @override
   Widget build(BuildContext context) {
@@ -552,47 +587,18 @@ class _StyledControlButtonState extends State<StyledControlButton>
       label: widget.semanticLabel,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => _press(),
-        onTapCancel: _release,
-        onTapUp: (_) {
-          _release();
-          _pulse.forward(from: 0);
-          HapticFeedback.lightImpact();
-          widget.onTap?.call();
-        },
+        onTap: widget.onTap,
         child: AnimatedBuilder(
-          animation: Listenable.merge([_scale, _pulse]),
-          builder: (context, child) {
-            final p = _pulse.value;
-            return Stack(
-              alignment: Alignment.center,
-              clipBehavior: Clip.none,
-              children: [
-                if (_pulse.isAnimating)
-                  IgnorePointer(
-                    child: Container(
-                      width: widget.size * (0.7 + 0.5 * Curves.easeOut.transform(p)),
-                      height: widget.size * (0.7 + 0.5 * Curves.easeOut.transform(p)),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: widget.colors.ink.withValues(alpha: 0.16 * (1 - p)),
-                      ),
-                    ),
-                  ),
-                Transform.scale(scale: _scale.value, child: child),
-              ],
-            );
-          },
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            child: CustomPaint(
-              key: ValueKey((widget.style, widget.glyph)),
-              size: Size.square(widget.size),
-              painter: ControlPainter(
-                style: widget.style,
-                glyph: widget.glyph,
-                colors: widget.colors,
-              ),
+          animation: _morph,
+          builder: (context, _) => CustomPaint(
+            size: Size.square(widget.size),
+            painter: ControlPainter(
+              style: widget.style,
+              glyph: widget.glyph,
+              colors: widget.colors,
+              morph: _isMain
+                  ? Curves.fastOutSlowIn.transform(_morph.value)
+                  : null,
             ),
           ),
         ),
