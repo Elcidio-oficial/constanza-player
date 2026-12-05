@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
 import 'package:constanza_player/core/theme/color_scheme_x.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

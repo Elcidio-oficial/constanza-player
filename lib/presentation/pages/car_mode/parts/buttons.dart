@@ -4,58 +4,6 @@ part of '../car_mode_page.dart';
 // Reusable button components
 // ──────────────────────────────────────────────────────────────────────────────
 
-class _CarBtn extends StatelessWidget {
-  const _CarBtn({
-    required this.icon,
-    required this.size,
-    required this.iconSize,
-    required this.color,
-    this.bgColor,
-    this.shadow = false,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final double size;
-  final double iconSize;
-  final Color color;
-  final Color? bgColor;
-  final bool shadow;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color:
-              bgColor ??
-              Theme.of(context).colorScheme.onSurface.withValues(
-                alpha: onTap != null ? 0.1 : 0.04,
-              ),
-          boxShadow: shadow && onTap != null
-              ? [
-                  BoxShadow(
-                    color: (bgColor ?? Theme.of(context).colorScheme.onSurface)
-                        .withValues(alpha: 0.3),
-                    blurRadius: 24,
-                    spreadRadius: 2,
-                  ),
-                ]
-              : null,
-        ),
-        child: Icon(icon, size: iconSize, color: color),
-      ),
-    );
-  }
-}
-
 class _GlassButton extends StatelessWidget {
   const _GlassButton({
     required this.icon,
@@ -64,6 +12,8 @@ class _GlassButton extends StatelessWidget {
     this.active = false,
     this.activeColor,
     this.tooltip,
+    this.spin,
+    this.trigger,
     required this.onTap,
   });
 
@@ -73,6 +23,8 @@ class _GlassButton extends StatelessWidget {
   final bool active;
   final Color? activeColor;
   final String? tooltip;
+  final IconSpin? spin;
+  final Object? trigger;
   final VoidCallback onTap;
 
   @override
@@ -109,7 +61,15 @@ class _GlassButton extends StatelessWidget {
                       ).colorScheme.onSurface.withValues(alpha: 0.1),
               ),
             ),
-            child: Icon(icon, size: iconSize, color: color),
+            child: spin == null
+                ? Icon(icon, size: iconSize, color: color)
+                : SpinIcon(
+                    icon: icon,
+                    size: iconSize,
+                    color: color,
+                    spin: spin!,
+                    trigger: trigger,
+                  ),
           ),
         ),
       ),

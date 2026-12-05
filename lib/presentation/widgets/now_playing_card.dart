@@ -8,6 +8,7 @@ import 'package:constanza_player/presentation/providers/player_provider.dart';
 import 'package:constanza_player/presentation/providers/artwork_provider.dart';
 import 'package:constanza_player/presentation/pages/now_playing/now_playing_page.dart';
 import 'package:constanza_player/presentation/widgets/artwork_image.dart';
+import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
 
 /// Card moderno de reprodução atual — usa palette da artwork para gradiente.
 /// Pode ser incorporado em qualquer página com [NowPlayingCard()].
@@ -117,6 +118,7 @@ class NowPlayingCard extends ConsumerWidget {
                       // Controles
                       _CardControl(
                         icon: Icons.skip_previous_rounded,
+                        dir: -1,
                         onTap: () =>
                             ref.read(playerProvider.notifier).previous(),
                       ),
@@ -125,6 +127,7 @@ class NowPlayingCard extends ConsumerWidget {
                       const SizedBox(width: 2),
                       _CardControl(
                         icon: Icons.skip_next_rounded,
+                        dir: 1,
                         onTap: () => ref.read(playerProvider.notifier).next(),
                       ),
                     ],
@@ -182,10 +185,12 @@ class _CardPlayPause extends ConsumerWidget {
           color: Colors.white.withValues(alpha: 0.22),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(
-          isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-          color: Colors.white,
-          size: 24,
+        child: Center(
+          child: PlayPauseGlyph(
+            playing: isPlaying,
+            color: Colors.white,
+            size: 28,
+          ),
         ),
       ),
     );
@@ -193,21 +198,29 @@ class _CardPlayPause extends ConsumerWidget {
 }
 
 class _CardControl extends StatelessWidget {
-  const _CardControl({required this.icon, required this.onTap});
+  const _CardControl({
+    required this.icon,
+    required this.onTap,
+    required this.dir,
+  });
   final IconData icon;
   final VoidCallback onTap;
+  final double dir;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding: const EdgeInsets.all(6),
-        child: Icon(
-          icon,
-          color: Colors.white.withValues(alpha: 0.85),
-          size: 22,
+    return TapNudge(
+      dir: dir,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(
+            icon,
+            color: Colors.white.withValues(alpha: 0.85),
+            size: 22,
+          ),
         ),
       ),
     );

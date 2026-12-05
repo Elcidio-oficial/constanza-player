@@ -147,20 +147,13 @@ class _NowPlayingHero extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: colors.primary,
                           shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: colors.primary.withValues(alpha: 0.3),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
                         ),
-                        child: Icon(
-                          isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          color: colors.onPrimary,
-                          size: 24,
+                        child: Center(
+                          child: PlayPauseGlyph(
+                            playing: isPlaying,
+                            color: colors.onPrimary,
+                            size: 28,
+                          ),
                         ),
                       ),
                     ),

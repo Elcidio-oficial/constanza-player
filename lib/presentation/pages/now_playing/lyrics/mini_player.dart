@@ -14,22 +14,41 @@ class _LyricsMiniPlayer extends ConsumerStatefulWidget {
   ConsumerState<_LyricsMiniPlayer> createState() => _LyricsMiniPlayerState();
 }
 
-class _LyricsMiniPlayerState extends ConsumerState<_LyricsMiniPlayer> {
+class _LyricsMiniPlayerState extends ConsumerState<_LyricsMiniPlayer>
+    with SingleTickerProviderStateMixin {
   bool _collapsed = false;
+
+  /// 1 = controlos visíveis, 0 = recolhidos.
+  late final AnimationController _anim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+    value: 1,
+  );
 
   @override
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((p) {
       final v = p.getBool(_LyricsMiniPlayer.collapsedKey) ?? false;
-      if (mounted && v != _collapsed) setState(() => _collapsed = v);
+      if (mounted && v != _collapsed) {
+        setState(() => _collapsed = v);
+        // Valor guardado: aplica sem animar, ao abrir o ecrã.
+        _anim.value = v ? 0 : 1;
+      }
     });
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
   }
 
   void _setCollapsed(bool v) {
     if (v == _collapsed) return;
     HapticFeedback.selectionClick();
     setState(() => _collapsed = v);
+    v ? _anim.reverse() : _anim.forward();
     SharedPreferences.getInstance().then(
       (p) => p.setBool(_LyricsMiniPlayer.collapsedKey, v),
     );
@@ -53,12 +72,16 @@ class _LyricsMiniPlayerState extends ConsumerState<_LyricsMiniPlayer> {
           width: 96,
           height: 22,
           child: Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: scheme.onSurface.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(2),
+            // A pega gira como uma seta: ⌄ com os controlos à vista,
+            // ⌃ quando recolhidos.
+            child: AnimatedBuilder(
+              animation: _anim,
+              builder: (context, _) => CustomPaint(
+                size: const Size(40, 8),
+                painter: _HandlePainter(
+                  1 - Curves.fastOutSlowIn.transform(_anim.value),
+                  scheme.onSurface.withValues(alpha: 0.45),
+                ),
               ),
             ),
           ),
@@ -66,47 +89,35 @@ class _LyricsMiniPlayerState extends ConsumerState<_LyricsMiniPlayer> {
       ),
     );
 
-    final Widget body;
-    if (_collapsed) {
-      final pos = ref.watch(playerProvider.select((s) => s.position));
-      final dur = ref.watch(playerProvider.select((s) => s.duration));
-      final accent =
-          ref.watch(artworkPaletteProvider)?.vibrant ?? scheme.primary;
-      final p = dur.inMilliseconds <= 0
-          ? 0.0
-          : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
-      body = SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            0,
-            AppSpacing.lg,
-            AppSpacing.xs,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              handle,
-              ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: LinearProgressIndicator(
-                  value: p,
-                  minHeight: 2,
-                  color: accent,
-                  backgroundColor: scheme.onSurface.withValues(alpha: 0.12),
-                ),
-              ),
-            ],
+    // Tudo lido aqui (ref.watch só vale durante o build); a animação só
+    // revela e desliza estas duas peças.
+    final pos = ref.watch(playerProvider.select((s) => s.position));
+    final dur = ref.watch(playerProvider.select((s) => s.duration));
+    final accent = ref.watch(artworkPaletteProvider)?.vibrant ?? scheme.primary;
+    final p = dur.inMilliseconds <= 0
+        ? 0.0
+        : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
+    final controls = _controls(context, song);
+    final line = SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          0,
+          AppSpacing.lg,
+          AppSpacing.xs,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: LinearProgressIndicator(
+            value: p,
+            minHeight: 2,
+            color: accent,
+            backgroundColor: scheme.onSurface.withValues(alpha: 0.12),
           ),
         ),
-      );
-    } else {
-      body = Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [handle, _controls(context, song)],
-      );
-    }
+      ),
+    );
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -115,11 +126,39 @@ class _LyricsMiniPlayerState extends ConsumerState<_LyricsMiniPlayer> {
         if (v > 200) _setCollapsed(true);
         if (v < -200) _setCollapsed(false);
       },
-      child: AnimatedSize(
-        duration: AppConstants.normal,
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.bottomCenter,
-        child: body,
+      child: AnimatedBuilder(
+        animation: _anim,
+        builder: (context, _) {
+          final t = Curves.fastOutSlowIn.transform(_anim.value);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              handle,
+              // Controlos: a altura abre/fecha e o bloco desliza para baixo
+              // ao sair, de baixo para cima ao entrar.
+              if (t > 0)
+                ClipRect(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: t,
+                    child: Transform.translate(
+                      offset: Offset(0, (1 - t) * 48),
+                      child: controls,
+                    ),
+                  ),
+                ),
+              // Linha de progresso: só aparece quando os controlos saem.
+              if (t < 1)
+                ClipRect(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: 1 - t,
+                    child: line,
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -266,50 +305,21 @@ class _LyricsMiniPlayerState extends ConsumerState<_LyricsMiniPlayer> {
             ),
             const SizedBox(height: 6),
             // ── Linha 4: transport ──
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _MiniIconBtn(
-                  icon: Icons.shuffle_rounded,
-                  color: shuffleOn
-                      ? accent
-                      : Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.75),
-                  size: 22,
-                  onTap: () =>
-                      ref.read(playerProvider.notifier).toggleShuffle(),
-                ),
-                _MiniIconBtn(
-                  icon: Icons.skip_previous_rounded,
-                  color: Theme.of(context).colorScheme.onSurface,
-                  size: 30,
-                  onTap: () => ref.read(playerProvider.notifier).previous(),
-                ),
-                _MiniPlayButton(
-                  isPlaying: isPlaying,
-                  accent: accent,
-                  onTap: () =>
-                      ref.read(playerProvider.notifier).togglePlayPause(),
-                ),
-                _MiniIconBtn(
-                  icon: Icons.skip_next_rounded,
-                  color: Theme.of(context).colorScheme.onSurface,
-                  size: 30,
-                  onTap: () => ref.read(playerProvider.notifier).next(),
-                ),
-                _MiniIconBtn(
-                  icon: Icons.graphic_eq_rounded,
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.75),
-                  size: 22,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    Navigator.of(context).pop();
-                  },
-                ),
-              ],
+            _LyricsTransport(
+              shuffleOn: shuffleOn,
+              isPlaying: isPlaying,
+              accent: accent,
+              trailing: _MiniIconBtn(
+                icon: Icons.graphic_eq_rounded,
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.75),
+                size: 22,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  Navigator.of(context).pop();
+                },
+              ),
             ),
           ],
         ),
@@ -324,67 +334,130 @@ class _MiniIconBtn extends StatelessWidget {
     required this.color,
     required this.onTap,
     this.size = 24,
+    this.nudge,
+    this.spin,
+    this.trigger,
   });
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
   final double size;
 
+  /// -1 anterior, 1 seguinte: a seta desliza ao tocar.
+  final double? nudge;
+
+  /// Volta do ícone quando [trigger] muda (aleatório).
+  final IconSpin? spin;
+  final Object? trigger;
+
   @override
   Widget build(BuildContext context) {
-    return InkResponse(
+    final glyph = spin == null
+        ? Icon(icon, color: color, size: size)
+        : SpinIcon(
+            icon: icon,
+            color: color,
+            size: size,
+            spin: spin!,
+            trigger: trigger,
+          );
+    final btn = InkResponse(
       onTap: onTap,
       radius: 24,
-      child: Padding(
-        padding: const EdgeInsets.all(6),
-        child: Icon(icon, color: color, size: size),
-      ),
+      child: Padding(padding: const EdgeInsets.all(6), child: glyph),
+    );
+    return nudge == null ? btn : TapNudge(dir: nudge!, child: btn);
+  }
+}
+
+/// Linha de transporte das letras: aleatório, anterior, play/pausa, seguinte
+/// e um botão final. Anterior/play/seguinte seguem o estilo de controlos
+/// escolhido nas definições, como no ecrã A tocar.
+class _LyricsTransport extends ConsumerWidget {
+  const _LyricsTransport({
+    required this.shuffleOn,
+    required this.isPlaying,
+    required this.accent,
+    required this.trailing,
+  });
+
+  final bool shuffleOn;
+  final bool isPlaying;
+  final Color accent;
+  final Widget trailing;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style = ref.watch(controlStyleProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final cc = ControlColors.of(accent, scheme.onSurface);
+    final n = ref.read(playerProvider.notifier);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _MiniIconBtn(
+          icon: Icons.shuffle_rounded,
+          color: shuffleOn ? accent : scheme.onSurface.withValues(alpha: 0.75),
+          size: 22,
+          spin: IconSpin.flip,
+          trigger: shuffleOn,
+          onTap: n.toggleShuffle,
+        ),
+        StyledControlButton(
+          style: style,
+          glyph: ControlGlyph.previous,
+          colors: cc,
+          size: 44,
+          onTap: n.previous,
+        ),
+        StyledControlButton(
+          style: style,
+          glyph: isPlaying ? ControlGlyph.pause : ControlGlyph.play,
+          colors: cc,
+          size: 58,
+          onTap: n.togglePlayPause,
+        ),
+        StyledControlButton(
+          style: style,
+          glyph: ControlGlyph.next,
+          colors: cc,
+          size: 44,
+          onTap: n.next,
+        ),
+        trailing,
+      ],
     );
   }
 }
 
-class _MiniPlayButton extends StatelessWidget {
-  const _MiniPlayButton({
-    required this.isPlaying,
-    required this.accent,
-    required this.onTap,
-  });
-  final bool isPlaying;
-  final Color accent;
-  final VoidCallback onTap;
+/// Seta achatada da pega: [t] = 0 aponta para baixo (⌄), 1 para cima (⌃).
+class _HandlePainter extends CustomPainter {
+  const _HandlePainter(this.t, this.color);
+  final double t;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onTap();
-      },
-      child: Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: accent,
-          boxShadow: [
-            BoxShadow(
-              color: accent.withValues(alpha: 0.45),
-              blurRadius: 22,
-              spreadRadius: -2,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Icon(
-          isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-          color: accent.computeLuminance() > 0.179
-              ? Colors.black
-              : Colors.white,
-          size: 30,
-        ),
-      ),
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    // Extremos descem e o vértice sobe: ⌄ → traço reto → ⌃.
+    final path = Path()
+      ..moveTo(0, h * t)
+      ..lineTo(w / 2, h * (1 - t))
+      ..lineTo(w, h * t);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
     );
   }
+
+  @override
+  bool shouldRepaint(_HandlePainter old) => old.t != t || old.color != color;
 }
 
 // ============================================================

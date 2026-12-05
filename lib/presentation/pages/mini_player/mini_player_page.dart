@@ -7,6 +7,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'package:constanza_player/presentation/providers/player_provider.dart';
 import 'package:constanza_player/presentation/widgets/artwork_image.dart';
+import 'package:constanza_player/presentation/widgets/controls/control_style.dart';
 import 'package:constanza_player/services/window_mode_service.dart';
 
 /// Mini-leitor estilo Windows Media Player 10.
@@ -158,12 +159,14 @@ class _ControlsBar extends StatelessWidget {
               ),
               _MiniIconButton(
                 icon: Icons.skip_previous_rounded,
+                nudge: -1,
                 color: Colors.white,
                 onTap: hasSong ? onPrev : null,
               ),
               _PlayButton(playing: isPlaying, onTap: onPlayPause),
               _MiniIconButton(
                 icon: Icons.skip_next_rounded,
+                nudge: 1,
                 color: Colors.white,
                 onTap: hasSong ? onNext : null,
               ),
@@ -185,21 +188,28 @@ class _MiniIconButton extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.onTap,
+    this.nudge,
   });
 
   final IconData icon;
   final Color color;
   final VoidCallback? onTap;
 
+  /// -1 anterior, 1 seguinte: a seta desliza ao tocar.
+  final double? nudge;
+
   @override
   Widget build(BuildContext context) {
-    return IconButton(
+    final btn = IconButton(
       onPressed: onTap,
       icon: Icon(icon, color: color, size: 20),
       splashRadius: 20,
       padding: const EdgeInsets.all(8),
       constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
     );
+    return nudge == null || onTap == null
+        ? btn
+        : TapNudge(dir: nudge!, child: btn);
   }
 }
 
@@ -221,8 +231,8 @@ class _PlayButton extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(8),
-            child: Icon(
-              playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            child: PlayPauseGlyph(
+              playing: playing,
               color: Colors.black,
               size: 24,
             ),

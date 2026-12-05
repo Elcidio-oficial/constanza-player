@@ -354,7 +354,6 @@ class _MainControls extends ConsumerWidget {
     final repeatMode = ref.watch(playerProvider.select((s) => s.repeatMode));
     final n = ref.read(playerProvider.notifier);
     final style = ref.watch(controlStyleProvider);
-    final styled = style != ControlStyle.classic;
     final cc = ControlColors.of(accentColor, colors.onSurface);
     final l10n = AppLocalizations.of(context);
     return Padding(
@@ -368,62 +367,33 @@ class _MainControls extends ConsumerWidget {
             active: shuffleEnabled,
             onTap: n.toggleShuffle,
             activeColor: accentColor,
+            spin: IconSpin.flip,
+            trigger: shuffleEnabled,
           ),
-          if (styled) ...[
-            StyledControlButton(
-              style: style,
-              glyph: ControlGlyph.previous,
-              colors: cc,
-              size: 56,
-              onTap: n.previous,
-              semanticLabel: l10n.controlPrevious,
-            ),
-            StyledControlButton(
-              style: style,
-              glyph: isPlaying ? ControlGlyph.pause : ControlGlyph.play,
-              colors: cc,
-              size: 80,
-              onTap: n.togglePlayPause,
-              semanticLabel: l10n.controlPlayPause,
-            ),
-            StyledControlButton(
-              style: style,
-              glyph: ControlGlyph.next,
-              colors: cc,
-              size: 56,
-              onTap: n.next,
-              semanticLabel: l10n.controlNext,
-            ),
-          ] else ...[
-            _TapScaleWidget(
-              onTap: n.previous,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.xs),
-                child: Icon(
-                  Icons.skip_previous_rounded,
-                  size: AppSpacing.iconXl,
-                  color: accentColor.withValues(alpha: 0.85),
-                ),
-              ),
-            ),
-            _PlayPauseBtn(
-              isPlaying: isPlaying,
-              onTap: n.togglePlayPause,
-              colors: colors,
-              accentColor: accentColor,
-            ),
-            _TapScaleWidget(
-              onTap: n.next,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.xs),
-                child: Icon(
-                  Icons.skip_next_rounded,
-                  size: AppSpacing.iconXl,
-                  color: accentColor.withValues(alpha: 0.85),
-                ),
-              ),
-            ),
-          ],
+          StyledControlButton(
+            style: style,
+            glyph: ControlGlyph.previous,
+            colors: cc,
+            size: 56,
+            onTap: n.previous,
+            semanticLabel: l10n.controlPrevious,
+          ),
+          StyledControlButton(
+            style: style,
+            glyph: isPlaying ? ControlGlyph.pause : ControlGlyph.play,
+            colors: cc,
+            size: 80,
+            onTap: n.togglePlayPause,
+            semanticLabel: l10n.controlPlayPause,
+          ),
+          StyledControlButton(
+            style: style,
+            glyph: ControlGlyph.next,
+            colors: cc,
+            size: 56,
+            onTap: n.next,
+            semanticLabel: l10n.controlNext,
+          ),
           _accentIcon(
             repeatMode == RepeatMode.one
                 ? Icons.repeat_one_rounded
@@ -432,6 +402,8 @@ class _MainControls extends ConsumerWidget {
             active: repeatMode != RepeatMode.off,
             onTap: n.cycleRepeatMode,
             activeColor: accentColor,
+            spin: IconSpin.turn,
+            trigger: repeatMode,
           ),
         ],
       ),
@@ -444,100 +416,20 @@ class _MainControls extends ConsumerWidget {
     required bool active,
     VoidCallback? onTap,
     Color? activeColor,
+    required IconSpin spin,
+    required Object? trigger,
   }) {
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xs),
-        child: Icon(
-          icon,
+        child: SpinIcon(
+          icon: icon,
           size: size,
+          spin: spin,
+          trigger: trigger,
           color: active ? (activeColor ?? accentColor) : colors.fadedText(0.35),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Play/Pause button with tap scale ──
-class _PlayPauseBtn extends StatefulWidget {
-  const _PlayPauseBtn({
-    required this.isPlaying,
-    required this.onTap,
-    required this.colors,
-    required this.accentColor,
-  });
-  final bool isPlaying;
-  final VoidCallback onTap;
-  final ColorScheme colors;
-  final Color accentColor;
-
-  @override
-  State<_PlayPauseBtn> createState() => _PlayPauseBtnState();
-}
-
-class _PlayPauseBtnState extends State<_PlayPauseBtn>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c;
-
-  @override
-  void initState() {
-    super.initState();
-    _c = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 120),
-      lowerBound: 0.88,
-      upperBound: 1.0,
-      value: 1.0,
-    );
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => _c.reverse(),
-      onTapUp: (_) {
-        _c.forward();
-        widget.onTap();
-      },
-      onTapCancel: () => _c.forward(),
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (_, child) => Transform.scale(scale: _c.value, child: child),
-        child: Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            color: widget.accentColor,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: widget.accentColor.withValues(alpha: 0.4),
-                blurRadius: 24,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: AnimatedSwitcher(
-            duration: AppConstants.fast,
-            child: Icon(
-              widget.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              key: ValueKey(widget.isPlaying),
-              // 0.179 = ponto em que preto e branco têm o mesmo contraste
-              // WCAG; 0.5 deixava ícone branco sobre fundos claros.
-              color: widget.accentColor.computeLuminance() > 0.179
-                  ? Colors.black
-                  : Colors.white,
-              size: 36,
-            ),
-          ),
         ),
       ),
     );

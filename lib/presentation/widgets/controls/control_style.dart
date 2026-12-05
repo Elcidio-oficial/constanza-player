@@ -165,14 +165,34 @@ class ControlPainter extends CustomPainter {
     final xs = (l + tip) / 2;
     // Cada forma: TL, TR, BR, BL.
     final play = [
-      [Offset(l, top), Offset(xs, c.dy - h / 2), Offset(xs, c.dy + h / 2), Offset(l, bot)],
-      [Offset(xs, c.dy - h / 2), Offset(tip, c.dy), Offset(tip, c.dy), Offset(xs, c.dy + h / 2)],
+      [
+        Offset(l, top),
+        Offset(xs, c.dy - h / 2),
+        Offset(xs, c.dy + h / 2),
+        Offset(l, bot),
+      ],
+      [
+        Offset(xs, c.dy - h / 2),
+        Offset(tip, c.dy),
+        Offset(tip, c.dy),
+        Offset(xs, c.dy + h / 2),
+      ],
     ];
     final bl = c.dx - h * 0.78;
     final br = c.dx + h * 0.78 - w;
     final pause = [
-      [Offset(bl, top), Offset(bl + w, top), Offset(bl + w, bot), Offset(bl, bot)],
-      [Offset(br, top), Offset(br + w, top), Offset(br + w, bot), Offset(br, bot)],
+      [
+        Offset(bl, top),
+        Offset(bl + w, top),
+        Offset(bl + w, bot),
+        Offset(bl, bot),
+      ],
+      [
+        Offset(br, top),
+        Offset(br + w, top),
+        Offset(br + w, bot),
+        Offset(br, bot),
+      ],
     ];
     final path = Path();
     for (var i = 0; i < 2; i++) {
@@ -553,7 +573,13 @@ class StyledControlButton extends StatefulWidget {
 }
 
 class _StyledControlButtonState extends State<StyledControlButton>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  // Anterior/seguinte: a seta desliza na direção do salto e volta.
+  late final AnimationController _nudge = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+  );
+
   late final AnimationController _morph = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 300),
@@ -574,34 +600,260 @@ class _StyledControlButtonState extends State<StyledControlButton>
   @override
   void dispose() {
     _morph.dispose();
+    _nudge.dispose();
     super.dispose();
   }
 
   bool get _isMain =>
       widget.glyph == ControlGlyph.play || widget.glyph == ControlGlyph.pause;
 
+  void _tap() {
+    if (!_isMain) _nudge.forward(from: 0);
+    widget.onTap?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final dir = widget.glyph == ControlGlyph.previous ? -1.0 : 1.0;
     return Semantics(
       button: true,
       label: widget.semanticLabel,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
+        onTap: widget.onTap == null ? null : _tap,
         child: AnimatedBuilder(
-          animation: _morph,
-          builder: (context, _) => CustomPaint(
-            size: Size.square(widget.size),
-            painter: ControlPainter(
-              style: widget.style,
-              glyph: widget.glyph,
-              colors: widget.colors,
-              morph: _isMain
-                  ? Curves.fastOutSlowIn.transform(_morph.value)
-                  : null,
-            ),
-          ),
+          animation: Listenable.merge([_morph, _nudge]),
+          builder: (context, _) {
+            final n = Curves.fastOutSlowIn.transform(_nudge.value);
+            return Transform.translate(
+              offset: Offset(
+                dir * widget.size * 0.16 * math.sin(math.pi * n),
+                0,
+              ),
+              child: CustomPaint(
+                size: Size.square(widget.size),
+                painter: ControlPainter(
+                  style: widget.style,
+                  glyph: widget.glyph,
+                  colors: widget.colors,
+                  morph: _isMain
+                      ? Curves.fastOutSlowIn.transform(_morph.value)
+                      : null,
+                ),
+              ),
+            );
+          },
         ),
+      ),
+    );
+  }
+}
+
+/// Como gira o ícone quando o [SpinIcon.trigger] muda.
+enum IconSpin {
+  /// Volta completa no plano (repetir).
+  turn,
+
+  /// Volta completa em torno do eixo horizontal (aleatório).
+  flip,
+}
+
+/// Ícone que faz uma volta (300 ms, fast_out_slow_in) sempre que [trigger]
+/// muda — ligar/desligar o aleatório, mudar o modo de repetição. A cor
+/// também transita, sem mais nenhum efeito.
+class SpinIcon extends StatefulWidget {
+  const SpinIcon({
+    super.key,
+    required this.icon,
+    required this.size,
+    required this.color,
+    required this.trigger,
+    this.spin = IconSpin.turn,
+  });
+
+  final IconData icon;
+  final double size;
+  final Color color;
+  final Object? trigger;
+  final IconSpin spin;
+
+  @override
+  State<SpinIcon> createState() => _SpinIconState();
+}
+
+class _SpinIconState extends State<SpinIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+  );
+
+  @override
+  void didUpdateWidget(SpinIcon old) {
+    super.didUpdateWidget(old);
+    if (widget.trigger != old.trigger) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: widget.color),
+      duration: const Duration(milliseconds: 300),
+      builder: (context, color, _) => AnimatedBuilder(
+        animation: _c,
+        builder: (context, child) {
+          final a = 2 * math.pi * Curves.fastOutSlowIn.transform(_c.value);
+          final m = widget.spin == IconSpin.turn
+              ? Matrix4.rotationZ(a)
+              : (Matrix4.identity()
+                  ..setEntry(3, 2, 0.002)
+                  ..rotateX(a));
+          return Transform(
+            alignment: Alignment.center,
+            transform: m,
+            child: child,
+          );
+        },
+        child: Icon(widget.icon, size: widget.size, color: color),
+      ),
+    );
+  }
+}
+
+/// Play ↔ pausa a transformar-se (300 ms, fast_out_slow_in), para os botões
+/// que não usam o [StyledControlButton] (cartão da página inicial, letras,
+/// mini janela do Windows…). Só desenha o glifo: o fundo é de quem o usa.
+class PlayPauseGlyph extends StatefulWidget {
+  const PlayPauseGlyph({
+    super.key,
+    required this.playing,
+    required this.size,
+    required this.color,
+  });
+
+  final bool playing;
+
+  /// Lado da caixa do ícone (como o `size` de um [Icon]).
+  final double size;
+  final Color color;
+
+  @override
+  State<PlayPauseGlyph> createState() => _PlayPauseGlyphState();
+}
+
+class _PlayPauseGlyphState extends State<PlayPauseGlyph>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+    value: widget.playing ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(PlayPauseGlyph old) {
+    super.didUpdateWidget(old);
+    if (widget.playing == old.playing) return;
+    widget.playing ? _c.forward() : _c.reverse();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) => CustomPaint(
+        size: Size.square(widget.size),
+        painter: _GlyphMorphPainter(
+          Curves.fastOutSlowIn.transform(_c.value),
+          widget.color,
+        ),
+      ),
+    );
+  }
+}
+
+class _GlyphMorphPainter extends CustomPainter {
+  const _GlyphMorphPainter(this.t, this.color);
+  final double t;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final g = size.shortestSide * 0.62;
+    final path = ControlPainter.morphPath(size.center(Offset.zero), g, t);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..isAntiAlias = true,
+    );
+    // Traço da mesma cor arredonda as pontas.
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = g * 0.08
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlyphMorphPainter old) =>
+      old.t != t || old.color != color;
+}
+
+/// Anterior/seguinte: o filho desliza um pouco na direção do salto e volta
+/// (300 ms). Ouve o toque sem o consumir, por isso convive com qualquer
+/// botão por dentro. [dir]: -1 anterior, 1 seguinte.
+class TapNudge extends StatefulWidget {
+  const TapNudge({super.key, required this.dir, required this.child});
+
+  final double dir;
+  final Widget child;
+
+  @override
+  State<TapNudge> createState() => _TapNudgeState();
+}
+
+class _TapNudgeState extends State<TapNudge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerUp: (_) => _c.forward(from: 0),
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, child) {
+          final n = Curves.fastOutSlowIn.transform(_c.value);
+          return Transform.translate(
+            offset: Offset(widget.dir * 5 * math.sin(math.pi * n), 0),
+            child: child,
+          );
+        },
+        child: widget.child,
       ),
     );
   }

@@ -318,7 +318,7 @@ class _MainControls extends ConsumerWidget {
     final btnSize = compact ? 60.0 : 68.0;
     final playSize = compact ? 80.0 : 90.0;
     final style = ref.watch(controlStyleProvider);
-    if (style != ControlStyle.classic) {
+    {
       final cc = ControlColors.of(
         accent,
         Theme.of(context).colorScheme.onSurface,
@@ -362,47 +362,6 @@ class _MainControls extends ConsumerWidget {
         ],
       );
     }
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _CarBtn(
-          icon: Icons.skip_previous_rounded,
-          size: btnSize,
-          iconSize: compact ? 32 : 36,
-          color: Theme.of(context).colorScheme.onSurface.withValues(
-            alpha: player.hasPrevious ? 0.85 : 0.3,
-          ),
-          onTap: player.hasPrevious ? () => notifier.previous() : null,
-        ),
-        const SizedBox(width: 16),
-        _CarBtn(
-          icon: player.isLoading
-              ? Icons.hourglass_top_rounded
-              : player.isPlaying
-              ? Icons.pause_rounded
-              : Icons.play_arrow_rounded,
-          size: playSize,
-          iconSize: compact ? 42 : 48,
-          color: accent.computeLuminance() > 0.179
-              ? Colors.black
-              : Colors.white,
-          bgColor: accent,
-          shadow: true,
-          onTap: () => notifier.togglePlayPause(),
-        ),
-        const SizedBox(width: 16),
-        _CarBtn(
-          icon: Icons.skip_next_rounded,
-          size: btnSize,
-          iconSize: compact ? 32 : 36,
-          color: Theme.of(context).colorScheme.onSurface.withValues(
-            alpha: player.hasNext ? 0.85 : 0.3,
-          ),
-          onTap: player.hasNext ? () => notifier.next() : null,
-        ),
-      ],
-    );
   }
 }
 
@@ -428,6 +387,8 @@ class _SecondaryControls extends ConsumerWidget {
           iconSize: 24,
           active: player.shuffleEnabled,
           activeColor: accent,
+          spin: IconSpin.flip,
+          trigger: player.shuffleEnabled,
           onTap: () => notifier.toggleShuffle(),
         ),
         const SizedBox(width: 20),
@@ -448,6 +409,8 @@ class _SecondaryControls extends ConsumerWidget {
           iconSize: 24,
           active: player.repeatMode != RepeatMode.off,
           activeColor: accent,
+          spin: IconSpin.turn,
+          trigger: player.repeatMode,
           onTap: () => notifier.cycleRepeatMode(),
         ),
       ],

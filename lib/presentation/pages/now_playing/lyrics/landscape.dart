@@ -204,48 +204,21 @@ class _LyricsSidePanel extends ConsumerWidget {
               ),
               SizedBox(height: gapTransport),
               // ── Transport ──
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _MiniIconBtn(
-                    icon: Icons.shuffle_rounded,
-                    color: shuffleOn
-                        ? accent
-                        : colors.onSurface.withValues(alpha: 0.75),
-                    size: 22,
-                    onTap: () =>
-                        ref.read(playerProvider.notifier).toggleShuffle(),
-                  ),
-                  _MiniIconBtn(
-                    icon: Icons.skip_previous_rounded,
-                    color: colors.onSurface,
-                    size: 30,
-                    onTap: () => ref.read(playerProvider.notifier).previous(),
-                  ),
-                  _MiniPlayButton(
-                    isPlaying: isPlaying,
-                    accent: accent,
-                    onTap: () =>
-                        ref.read(playerProvider.notifier).togglePlayPause(),
-                  ),
-                  _MiniIconBtn(
-                    icon: Icons.skip_next_rounded,
-                    color: colors.onSurface,
-                    size: 30,
-                    onTap: () => ref.read(playerProvider.notifier).next(),
-                  ),
-                  _MiniIconBtn(
-                    icon: isFavorite
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    color: isFavorite
-                        ? accent
-                        : colors.onSurface.withValues(alpha: 0.75),
-                    size: 22,
-                    onTap: () =>
-                        ref.read(playerProvider.notifier).toggleFavorite(),
-                  ),
-                ],
+              _LyricsTransport(
+                shuffleOn: shuffleOn,
+                isPlaying: isPlaying,
+                accent: accent,
+                trailing: _MiniIconBtn(
+                  icon: isFavorite
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  color: isFavorite
+                      ? accent
+                      : colors.onSurface.withValues(alpha: 0.75),
+                  size: 22,
+                  onTap: () =>
+                      ref.read(playerProvider.notifier).toggleFavorite(),
+                ),
               ),
             ],
           ),

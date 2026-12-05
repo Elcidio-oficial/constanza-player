@@ -155,35 +155,13 @@ class MiniPlayer extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  if (controlStyle != ControlStyle.classic) ...[
-                    _StyledMiniControls(
-                      style: controlStyle,
-                      colors: ControlColors.of(
-                        _playBtnColor(miniStyle, artworkColor, colors),
-                        _controlColor(miniStyle, artworkColor, colors),
-                      ),
+                  _StyledMiniControls(
+                    style: controlStyle,
+                    colors: ControlColors.of(
+                      _playBtnColor(miniStyle, artworkColor, colors),
+                      _controlColor(miniStyle, artworkColor, colors),
                     ),
-                  ] else ...[
-                    _MiniControl(
-                      icon: Icons.skip_previous_rounded,
-                      size: 24,
-                      color: _controlColor(miniStyle, artworkColor, colors),
-                      onTap: () => ref.read(playerProvider.notifier).previous(),
-                    ),
-                    const SizedBox(width: AppSpacing.xxs),
-                    // Play/pause — isolated Consumer, only rebuilds on isPlaying
-                    _MiniPlayPause(
-                      miniStyle: miniStyle,
-                      artworkColor: artworkColor,
-                    ),
-                    const SizedBox(width: AppSpacing.xxs),
-                    _MiniControl(
-                      icon: Icons.skip_next_rounded,
-                      size: 24,
-                      color: _controlColor(miniStyle, artworkColor, colors),
-                      onTap: () => ref.read(playerProvider.notifier).next(),
-                    ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -291,44 +269,6 @@ class _StyledMiniControls extends ConsumerWidget {
   }
 }
 
-/// Isolated play/pause button — only rebuilds on isPlaying change
-class _MiniPlayPause extends ConsumerWidget {
-  const _MiniPlayPause({required this.miniStyle, required this.artworkColor});
-  final MiniPlayerStyle miniStyle;
-  final Color? artworkColor;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isPlaying = ref.watch(playerProvider.select((s) => s.isPlaying));
-    final colors = Theme.of(context).colorScheme;
-    final background = MiniPlayer._playBtnColor(
-      miniStyle,
-      artworkColor,
-      colors,
-    );
-    return GestureDetector(
-      onTap: () => ref.read(playerProvider.notifier).togglePlayPause(),
-      child: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(
-          isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-          // Contraste pelo fundo real (sem capa é colors.primary, branco
-          // no tema escuro).
-          color: background.computeLuminance() > 0.179
-              ? Colors.black
-              : Colors.white,
-          size: 22,
-        ),
-      ),
-    );
-  }
-}
-
 class _ProgressLine extends StatelessWidget {
   const _ProgressLine({required this.progress, required this.color});
   final double progress;
@@ -359,31 +299,6 @@ class _ProgressLine extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _MiniControl extends StatelessWidget {
-  const _MiniControl({
-    required this.icon,
-    required this.size,
-    required this.color,
-    required this.onTap,
-  });
-  final IconData icon;
-  final double size;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xs),
-        child: Icon(icon, size: size, color: color),
       ),
     );
   }

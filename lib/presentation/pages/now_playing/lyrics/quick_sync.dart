@@ -599,9 +599,8 @@ class _SyncStudioPageState extends ConsumerState<_SyncStudioPage>
                 ),
                 const Spacer(),
                 _RoundBtn(
-                  icon: isPlaying
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
+                  icon: Icons.play_arrow_rounded,
+                  playing: isPlaying,
                   big: true,
                   color: focus,
                   onTap: () =>
@@ -1012,8 +1011,11 @@ class _RoundBtn extends StatelessWidget {
     this.big = false,
     this.color,
     this.tooltip,
+    this.playing,
   });
 
+  /// Não nulo: botão de play/pausa, com o morph em vez de [icon].
+  final bool? playing;
   final IconData icon;
   final VoidCallback? onTap;
   final bool big;
@@ -1039,7 +1041,15 @@ class _RoundBtn extends StatelessWidget {
         child: SizedBox(
           width: size,
           height: size,
-          child: Icon(icon, color: fg, size: big ? 30 : 22),
+          child: playing == null
+              ? Icon(icon, color: fg, size: big ? 30 : 22)
+              : Center(
+                  child: PlayPauseGlyph(
+                    playing: playing!,
+                    color: fg,
+                    size: big ? 34 : 26,
+                  ),
+                ),
         ),
       ),
     );
